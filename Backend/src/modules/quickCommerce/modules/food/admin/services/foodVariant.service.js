@@ -42,7 +42,9 @@ const carryVariantStock = (variant, existing = []) => {
     if (!match) return variant;
     if (variant._id === undefined && match._id) variant._id = match._id;
     // Kept when a save does not send them (an older app), not wiped.
-    for (const key of ['stockQty', 'lowStockThreshold', 'gstRate', 'minOrderQuantity', 'maxOrderQuantity', 'purchasePrice', 'stockPerUnit']) {
+    // otherPrice is the size's printed MRP: an editor that does not show it
+    // used to save it as 0, wiping the MRP the admin had set.
+    for (const key of ['stockQty', 'lowStockThreshold', 'gstRate', 'minOrderQuantity', 'maxOrderQuantity', 'purchasePrice', 'stockPerUnit', 'otherPrice']) {
         if (variant[key] === undefined && match[key] !== undefined) variant[key] = match[key];
     }
     if (variant.sku === undefined && match.sku) variant.sku = match.sku;
@@ -83,11 +85,9 @@ export const normalizeFoodVariantsInput = (value = [], options = {}) => {
                 throw new ValidationError(`${priceLabel} must be greater than 0`);
             }
 
-            const variant = {
-                name,
-                price,
-                otherPrice: toNonNegativeNumber(entry?.otherPrice, 0)
-            };
+            const variant = { name, price };
+            // Not sent = keep the saved MRP (carryVariantStock); a new size gets 0.
+            if (entry?.otherPrice !== undefined) variant.otherPrice = toNonNegativeNumber(entry.otherPrice, 0);
 
             const variantId = entry?._id || entry?.id;
             if (variantId && mongoose.Types.ObjectId.isValid(String(variantId))) {
@@ -131,7 +131,9 @@ export const normalizeFoodVariantsInput = (value = [], options = {}) => {
                 throw new ValidationError(`Maximum quantity for "${name}" cannot be below its minimum`);
             }
 
-            return carryVariantStock(variant, existing);
+            const kept = carryVariantStock(variant, existing);
+            if (kept.otherPrice === undefined) kept.otherPrice = 0;
+            return kept;
         })
         .filter(Boolean);
 

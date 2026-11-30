@@ -48,6 +48,9 @@ export const normalizeFoodVariants = (value) =>
         // written back blank -- which would switch the size's counting off.
         stockQty: entry?.stockQty ?? null,
         lowStockThreshold: entry?.lowStockThreshold ?? null,
+        // A store size's printed MRP (stored as otherPrice). Its own name so no
+        // customer screen starts reading it as a struck-through price.
+        sizeMrp: Number(entry?.otherPrice) > 0 ? Number(entry.otherPrice) : null,
         sku: entry?.sku || "",
         // GST % per size (stores); null = the product's rate.
         gstRate: entry?.gstRate ?? null,

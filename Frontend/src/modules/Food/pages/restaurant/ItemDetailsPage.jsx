@@ -81,6 +81,8 @@ const createVariantDraft = (variant = {}) => ({
   basePriceAtLoad: variant?.basePrice != null ? Number(variant.basePrice) : null,
   /** The size's struck-through comparison, when a markup stands. */
   strikePrice: variant?.strikePrice != null ? Number(variant.strikePrice) : null,
+  /** Stores: this size's printed MRP. Blank = none. */
+  mrp: variant?.sizeMrp != null ? String(variant.sizeMrp) : "",
   // Per-size order limits. Blank means "not set for this size", which is not the
   // same as zero -- the dish's own limit then applies.
   minOrderQuantity: variant?.minOrderQuantity != null ? String(variant.minOrderQuantity) : "",
@@ -286,6 +288,8 @@ export default function ItemDetailsPage() {
     try { return localStorage.getItem("restaurant_vertical") === "qc" } catch { return false }
   })()
   const [stockQty, setStockQty] = useState("")
+  // Stores: the printed MRP of a product without sizes. Blank = none.
+  const [mrp, setMrp] = useState("")
   const [lowStockThreshold, setLowStockThreshold] = useState("")
   const stockAtLoad = useRef({ stock: "", low: "" })
   /*
@@ -373,6 +377,14 @@ export default function ItemDetailsPage() {
         const price = Number(v.price)
         if (!Number.isFinite(price) || price <= 0)
           fail(`v-${v.localId}-price`, "Price must be above 0", `v-${v.localId}`)
+        // Selling above the printed MRP is not allowed (the server refuses it too).
+        if (isQcStore && String(v.mrp ?? "").trim() !== "") {
+          const sizeMrp = Number(v.mrp)
+          if (!Number.isFinite(sizeMrp) || sizeMrp <= 0)
+            fail(`v-${v.localId}-mrp`, "Enter an MRP above 0, or leave it blank", `v-${v.localId}`)
+          else if (Number.isFinite(price) && price > sizeMrp)
+            fail(`v-${v.localId}-mrp`, `Price cannot be above the MRP of \u20B9${sizeMrp}`, `v-${v.localId}`)
+        }
 
         for (const addonId of v.addonIds || []) {
           const raw = (v.addonPrices || {})[addonId]
@@ -385,6 +397,11 @@ export default function ItemDetailsPage() {
     } else {
       const price = Number(basePrice)
       if (!Number.isFinite(price) || price <= 0) fail("basePrice", "Enter a price above 0")
+      if (isQcStore && String(mrp).trim() !== "") {
+        const m = Number(mrp)
+        if (!Number.isFinite(m) || m <= 0) fail("mrp", "Enter an MRP above 0, or leave it blank")
+        else if (Number.isFinite(price) && price > m) fail("mrp", `Price cannot be above the MRP of \u20B9${m}`)
+      }
     }
 
     // 0 means "no minimum", the same thing 0 already means for the cap. A
@@ -470,6 +487,7 @@ export default function ItemDetailsPage() {
     setMinOrderQuantity(String(item.minOrderQuantity ?? 0))
     setMaxOrderQuantity(String(item.maxOrderQuantity ?? 0))
     setStockQty(item.stockQty != null ? String(item.stockQty) : "")
+    setMrp(item.mrp != null && Number(item.mrp) > 0 ? String(item.mrp) : "")
     setLowStockThreshold(item.lowStockThreshold != null ? String(item.lowStockThreshold) : "")
     stockAtLoad.current = {
       stock: item.stockQty != null ? String(item.stockQty) : "",
@@ -999,6 +1017,7 @@ export default function ItemDetailsPage() {
           addonPrices: variant.addonPrices || {},
           stockQty: variant.stockQty ?? "",
           lowStockThreshold: variant.lowStockThreshold ?? "",
+          mrp: variant.mrp ?? "",
           stockChanged: (variant.stockQty ?? "") !== (variant.stockQtyAtLoad ?? ""),
           lowChanged: (variant.lowStockThreshold ?? "") !== (variant.lowStockAtLoad ?? ""),
         }))
@@ -1032,6 +1051,9 @@ export default function ItemDetailsPage() {
           const price = raw === undefined || raw === "" ? null : Number(raw)
           return { addonId, price: Number.isFinite(price) ? price : null }
         }),
+        // Stores only: the size's printed MRP (otherPrice on the server; blank
+        // clears it). Restaurants send nothing, and the server keeps what it had.
+        ...(isQcStore ? { otherPrice: String(variant.mrp).trim() === "" ? 0 : Number(variant.mrp) } : {}),
         // Stores only. Blank = not counted. Restaurants send nothing, so the
         // server keeps whatever a size already had.
         ...(isQcStore && variant.stockChanged
@@ -1045,6 +1067,7 @@ export default function ItemDetailsPage() {
       // Product-level stock: stores only, and only for a product without sizes.
       const stockPayload = isQcStore && !hasVariants
         ? {
+            mrp: String(mrp).trim() === "" ? null : Number(mrp),
             ...(stockQty !== stockAtLoad.current.stock ? { stockQty: stockQty === "" ? null : Number(stockQty) } : {}),
             ...(lowStockThreshold !== stockAtLoad.current.low
               ? { lowStockThreshold: lowStockThreshold === "" ? null : Number(lowStockThreshold) }
@@ -1690,6 +1713,27 @@ export default function ItemDetailsPage() {
                         <p className="mt-1 text-[11px] text-gray-500">Final price charged to customers</p>
                         <FieldError field="basePrice" />
                       </div>
+                      {isQcStore && (
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                            MRP <span className="font-normal text-gray-400">(printed price)</span>
+                          </label>
+                          <div className="relative">
+                            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-gray-500">{"\u20B9"}</span>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              data-err="mrp"
+                              value={mrp}
+                              onChange={(e) => { clearError("mrp"); setMrp(e.target.value.replace(/[\u20B9\s,]/g, '').replace(/[^0-9.]/g, '').split('.').slice(0, 2).join('.')) }}
+                              placeholder="Optional"
+                              className="w-full pl-8 pr-4 py-3 border border-gray-300 rounded-xl text-sm font-semibold text-gray-900 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent transition-all shadow-sm"
+                            />
+                          </div>
+                          <p className="mt-1 text-[11px] text-gray-500">Shown struck through next to the price. The price cannot be above it.</p>
+                          <FieldError field="mrp" />
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-800 flex items-center gap-2.5">
@@ -1780,6 +1824,26 @@ export default function ItemDetailsPage() {
                                   </p>
 
                                 </div>
+                                {isQcStore && (
+                                  <div>
+                                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                                      MRP <span className="font-normal text-gray-400">(optional)</span>
+                                    </label>
+                                    <div className="relative">
+                                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">{"\u20B9"}</span>
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={variant.mrp ?? ""}
+                                        onFocus={() => clearError(`v-${variant.localId}-mrp`)}
+                                        onChange={(e) => handleVariantChange(variant.localId, "mrp", e.target.value.replace(/[\u20B9\s,]/g, '').replace(/[^0-9.]/g, '').split('.').slice(0, 2).join('.'))}
+                                        placeholder="Printed price"
+                                        className="w-full pl-7 pr-3 py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-gray-900"
+                                      />
+                                    </div>
+                                    <FieldError field={`v-${variant.localId}-mrp`} />
+                                  </div>
+                                )}
 
                                 {/* Per-size order limits. Sizes do not sell alike:
                                     a family pack may cap at two while a half plate
