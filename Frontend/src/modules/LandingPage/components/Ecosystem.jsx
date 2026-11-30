@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { UtensilsCrossed, Car, ArrowRight, CheckCircle2, Zap, Clock, Star } from 'lucide-react'
 import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import k9Logo from '../assets/k9-logo.png'
+import brandLogo from '@food/assets/quickdrop-logo.png'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -96,7 +96,7 @@ export default function Ecosystem() {
               {/* Brand */}
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 flex items-center justify-center bg-white rounded-xl shadow-lg overflow-hidden">
-                  <img src={k9Logo} alt="Quick Drop" className="w-full h-full object-cover" loading="lazy" />
+                  <img src={brandLogo} alt="Quick Drop" className="w-full h-full object-cover" loading="lazy" />
                 </div>
                 <span className="text-xl font-black tracking-tight text-white">Quick Drop</span>
               </div>
@@ -210,7 +210,7 @@ export default function Ecosystem() {
               {/* CTA - App Download Badges */}
               <div className="pt-8 border-t border-slate-200 mt-8 flex gap-4 justify-center">
                 <a
-                  href="https://play.google.com/store/apps/details?id=com.k9bharat.user"
+                  href="https://play.google.com/store/apps/details?id=com.quickdrop.user"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="transition-transform duration-200 hover:scale-[1.04]"

@@ -25,7 +25,7 @@ import dashboardService from "../../services/dashboardService";
 import { getSettings } from "../../services/settingsService";
 import { getCachedSettings, loadBusinessSettings, normalizeCompanyName } from "@food/utils/businessSettings";
 import { useSettings } from "../../../../Taxi/shared/context/SettingsContext";
-import quickSpicyLogo from "@food/assets/k9-logo.jpg";
+import quickSpicyLogo from "@food/assets/quickdrop-logo.png";
 
 // Icon mapping for menu items
 const iconMap = {

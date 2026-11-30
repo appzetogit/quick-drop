@@ -96,7 +96,7 @@ export const initRazorpayPayment = async (options) => {
       order_id: options.order_id,
       name: options.name || 'Quick Drop',
       description: options.description || 'Order Payment',
-      image: options.image || '/k9-logo.jpg',
+      image: options.image || '/quickdrop-logo.png',
       prefill: {
         name: options.prefill?.name || '',
         email: options.prefill?.email || '',

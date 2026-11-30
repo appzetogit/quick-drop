@@ -556,7 +556,7 @@ function showForegroundNotification(payload = {}) {
           if (registration) {
             registration.showNotification(title, {
               body,
-              icon: "/k9-logo.jpg",
+              icon: "/quickdrop-logo.png",
               image,
               tag: notificationKey || undefined,
               data: payload?.data || {},
@@ -566,7 +566,7 @@ function showForegroundNotification(payload = {}) {
           } else {
             new Notification(title, {
               body,
-              icon: "/k9-logo.jpg",
+              icon: "/quickdrop-logo.png",
               image,
               tag: notificationKey || undefined,
               requireInteraction: true
@@ -575,7 +575,7 @@ function showForegroundNotification(payload = {}) {
         }).catch(() => {
           new Notification(title, {
             body,
-            icon: "/k9-logo.jpg",
+            icon: "/quickdrop-logo.png",
             image,
             tag: notificationKey || undefined,
           });
@@ -583,7 +583,7 @@ function showForegroundNotification(payload = {}) {
       } else {
         new Notification(title, {
           body,
-          icon: "/k9-logo.jpg",
+          icon: "/quickdrop-logo.png",
           image,
           tag: notificationKey || undefined,
         });

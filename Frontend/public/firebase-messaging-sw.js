@@ -147,7 +147,7 @@ async function loadFirebaseWebConfig() {
   
       self.registration.showNotification(title, {
         body,
-        icon: "/k9-logo.jpg",
+        icon: "/quickdrop-logo.png",
         image,
         tag: notificationKey,
         renotify: false,
