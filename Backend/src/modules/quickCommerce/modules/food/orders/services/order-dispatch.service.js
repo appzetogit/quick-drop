@@ -436,6 +436,31 @@ async function listNearbyOnlineDeliveryPartners(
     );
   }
 
+  /*
+   * Last resort: online riders whose phone has stopped reporting, placed at
+   * their last known position (same radius, same zone). With nobody fresh the
+   * order otherwise went to no one at all (29 Nov: 79 minutes without a single
+   * location update, every order assigned by hand).
+   */
+  if (scored.length === 0 && droppedStale > 0) {
+    const OLD_GPS_MS = Number(process.env.DISPATCH_OLD_GPS_FALLBACK_MS) || 3 * 60 * 60 * 1000;
+    const lastKnown = [];
+    for (const p of allOnline) {
+      if (!allowedStatuses.includes(p.status) || p.lastLat == null || p.lastLng == null || !p.lastLocationAt) continue;
+      if (Date.now() - new Date(p.lastLocationAt).getTime() > OLD_GPS_MS) continue;
+      const d = haversineKm(rLat, rLng, p.lastLat, p.lastLng);
+      if (Number.isFinite(d) && d <= maxKm) {
+        lastKnown.push({ partnerId: p._id, distanceKm: d, status: p.status, lat: p.lastLat, lng: p.lastLng });
+      }
+    }
+    scored.push(...filterCandidatesToZone(lastKnown, orderZoneId, zones).kept);
+    if (scored.length) {
+      logger.info(
+        `[Dispatch] restaurant ${rId}: no rider with a recent location; offering by last known position to ${scored.length} online rider(s)`,
+      );
+    }
+  }
+
   scored.sort((a, b) => a.distanceKm - b.distanceKm);
   const picked = scored.slice(0, Math.max(1, limit));
 
@@ -857,9 +882,17 @@ export async function tryAutoAssign(orderId, options = {}) {
 }
 
 
-export async function processDispatchTimeout(orderId, partnerId) {
+export async function processDispatchTimeout(orderId, partnerId, options = {}) {
   const order = await FoodOrder.findById(orderId);
   if (!order) return;
+
+  // The job says which round it is. This used to be recounted from riders
+  // offered so far, which stays 0 while nobody is in range: every retry ran as
+  // round 1, so the radius never widened and the 5-minute admin alert never fired.
+  const attempt = Math.max(
+    Number(options?.attempt) || 0,
+    (order.dispatch?.offeredTo?.length || 0) + 1,
+  );
 
   const stillAssigned = order.dispatch?.status === 'assigned' &&
     String(order.dispatch?.deliveryPartnerId) === String(partnerId) &&
@@ -875,12 +908,10 @@ export async function processDispatchTimeout(orderId, partnerId) {
     order.dispatch.status = 'unassigned';
     order.dispatch.deliveryPartnerId = null;
     await order.save();
-    
-    const attempt = (order.dispatch?.offeredTo?.length || 0) + 1;
+
     await tryAutoAssign(orderId, { attempt });
   } else if (order.dispatch?.status === 'unassigned') {
     // If it's already unassigned (e.g. from a previous timeout), just keep hunting
-    const attempt = (order.dispatch?.offeredTo?.length || 0) + 1;
     await tryAutoAssign(orderId, { attempt });
   }
 }

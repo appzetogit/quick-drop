@@ -170,9 +170,7 @@ async function listNearbyOnlineDeliveryPartners(
       .select("_id status name lastLat lastLng lastLocationAt")
       .lean();
 
-    // Only riders placed recently and within reach of the restaurant; then the zone.
-    const reachable = anyOnline
-      .filter((p) => isFresh(p))
+    const placedWithin = (rows) => rows
       .map((p) => ({
         partnerId: p._id,
         status: p.status,
@@ -182,12 +180,33 @@ async function listNearbyOnlineDeliveryPartners(
       }))
       .filter((p) => Number.isFinite(p.distanceKm) && p.distanceKm <= FALLBACK_MAX_KM);
 
-    const { kept, enforced, dropped } = zoneScope(reachable);
+    // Only riders placed recently and within reach of the restaurant; then the zone.
+    let { kept, enforced, dropped } = zoneScope(placedWithin(anyOnline.filter((p) => isFresh(p))));
 
     if (enforced && dropped.length) {
       logger.info(
         `[dispatch] restaurant ${rId}: ${dropped.length} online rider(s) skipped, outside zone ${orderZoneId}`,
       );
+    }
+
+    /*
+     * Last resort: online riders whose phone has stopped reporting, placed at
+     * their last known position (still within reach and in the zone). Android
+     * freezes the app on many phones, so a rider can be online with a location
+     * hours old; with nobody fresh the order went to no one at all (29 Nov:
+     * 79 minutes without a single location update, every order assigned by hand).
+     */
+    if (!kept.length) {
+      const OLD_GPS_MS = Number(process.env.DISPATCH_OLD_GPS_FALLBACK_MS) || 3 * 60 * 60 * 1000;
+      const lastKnown = anyOnline.filter((p) => !isFresh(p)
+        && p.lastLat != null && p.lastLng != null && p.lastLocationAt
+        && Date.now() - new Date(p.lastLocationAt).getTime() <= OLD_GPS_MS);
+      ({ kept } = zoneScope(placedWithin(lastKnown)));
+      if (kept.length) {
+        logger.info(
+          `[dispatch] restaurant ${rId}: no rider with a recent location; offering by last known position to ${kept.length} online rider(s)`,
+        );
+      }
     }
 
     kept.sort((a, b) => a.distanceKm - b.distanceKm);
@@ -641,9 +660,17 @@ export async function tryAutoAssign(orderId, options = {}) {
 }
 
 
-export async function processDispatchTimeout(orderId, partnerId) {
+export async function processDispatchTimeout(orderId, partnerId, options = {}) {
   const order = await FoodOrder.findById(orderId);
   if (!order) return;
+
+  // The job says which round it is. This used to be recounted from riders
+  // offered so far, which stays 0 while nobody is in range: every retry ran as
+  // round 1, so the radius never widened and the 5-minute admin alert never fired.
+  const attempt = Math.max(
+    Number(options?.attempt) || 0,
+    (order.dispatch?.offeredTo?.length || 0) + 1,
+  );
 
   const stillAssigned = order.dispatch?.status === 'assigned' &&
     String(order.dispatch?.deliveryPartnerId) === String(partnerId) &&
@@ -659,12 +686,10 @@ export async function processDispatchTimeout(orderId, partnerId) {
     order.dispatch.status = 'unassigned';
     order.dispatch.deliveryPartnerId = null;
     await order.save();
-    
-    const attempt = (order.dispatch?.offeredTo?.length || 0) + 1;
+
     await tryAutoAssign(orderId, { attempt });
   } else if (order.dispatch?.status === 'unassigned') {
     // If it's already unassigned (e.g. from a previous timeout), just keep hunting
-    const attempt = (order.dispatch?.offeredTo?.length || 0) + 1;
     await tryAutoAssign(orderId, { attempt });
   }
 }
