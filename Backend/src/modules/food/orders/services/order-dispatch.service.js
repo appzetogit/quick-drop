@@ -546,7 +546,15 @@ export async function tryAutoAssign(orderId, options = {}) {
     const previousRider = order.dispatch?.currentOffer?.partnerId
       ? String(order.dispatch.currentOffer.partnerId)
       : null;
-    let pool = codEligiblePartners;
+    // A rider who declined this order is not asked again: it moves on to the
+    // next nearest rider. It used to cycle straight back to them once the
+    // others had had a turn, so the order kept returning to whoever said no.
+    const declined = new Set(
+      (order.dispatch?.offeredTo || [])
+        .filter((o) => o.action === 'rejected')
+        .map((o) => String(o.partnerId)),
+    );
+    let pool = codEligiblePartners.filter((p) => !declined.has(String(p.partnerId)));
     if (pool.length > 1 && previousRider) {
       pool = pool.filter((p) => String(p.partnerId) !== previousRider);
     }

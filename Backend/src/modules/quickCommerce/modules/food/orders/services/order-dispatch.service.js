@@ -580,9 +580,11 @@ export async function tryAutoAssign(orderId, options = {}) {
 
   try {
     const offeredIds = (order.dispatch?.offeredTo || []).map(o => o.partnerId.toString());
+    // Riders who declined this order are not offered it again either; the
+    // re-offer round below used to send it straight back to them.
     const permanentlyExcludedIds = new Set(
       (order.dispatch?.offeredTo || [])
-        .filter((offer) => offer.action === 'deassigned')
+        .filter((offer) => offer.action === 'deassigned' || offer.action === 'rejected')
         .map((offer) => offer.partnerId.toString())
     );
     

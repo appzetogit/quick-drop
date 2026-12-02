@@ -729,8 +729,10 @@ export async function rejectOrderDelivery(orderId, deliveryPartnerId, { reason }
         { $set: { 'dispatch.offeredTo.$[o].action': 'rejected' } },
         { arrayFilters: [{ 'o.partnerId': order.dispatch.currentOffer.partnerId, 'o.action': 'offered' }] },
       );
+      // Carries the round on (it restarted at round 1), so the search keeps
+      // widening and the admin alert still comes due.
       void dispatchService
-        .tryAutoAssign(order._id)
+        .tryAutoAssign(order._id, { attempt: (order.dispatch?.offeredTo?.length || 0) + 1 })
         .catch((error) => logger.error(`SmartDispatch: next offer after decline failed: ${error.message}`));
     }
     return sanitizeOrderForExternal(order);
@@ -773,7 +775,7 @@ export async function rejectOrderDelivery(orderId, deliveryPartnerId, { reason }
   });
 
   void dispatchService
-    .tryAutoAssign(order._id)
+    .tryAutoAssign(order._id, { attempt: (order.dispatch?.offeredTo?.length || 0) + 1 })
     .catch((error) =>
       logger.error(`SmartDispatch: Auto-assign after reject failed: ${error.message}`),
     );
