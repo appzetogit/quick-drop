@@ -546,15 +546,10 @@ export async function tryAutoAssign(orderId, options = {}) {
     const previousRider = order.dispatch?.currentOffer?.partnerId
       ? String(order.dispatch.currentOffer.partnerId)
       : null;
-    // A rider who declined this order is not asked again: it moves on to the
-    // next nearest rider. It used to cycle straight back to them once the
-    // others had had a turn, so the order kept returning to whoever said no.
-    const declined = new Set(
-      (order.dispatch?.offeredTo || [])
-        .filter((o) => o.action === 'rejected')
-        .map((o) => String(o.partnerId)),
-    );
-    let pool = codEligiblePartners.filter((p) => !declined.has(String(p.partnerId)));
+    // A circle, nearest first: rider 1, 2 ... n, then back to rider 1, until
+    // someone accepts. Declining or not answering just passes it to the next
+    // rider; nobody is dropped from the circle, so the order never stops ringing.
+    let pool = codEligiblePartners;
     if (pool.length > 1 && previousRider) {
       pool = pool.filter((p) => String(p.partnerId) !== previousRider);
     }
