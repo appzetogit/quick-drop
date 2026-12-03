@@ -1,6 +1,6 @@
 import { sendResponse, sendError } from '../../../../utils/response.js';
-import { generateBulkMenuTemplate, processBulkMenuUpload } from '../services/bulkUpload.service.js';
-import fs from 'fs';
+import { exportBulkMenu, generateBulkMenuTemplate, processBulkMenuUpload } from '../services/bulkUpload.service.js';
+
 
 export const downloadBulkMenuTemplateController = async (req, res, next) => {
     try {
@@ -54,6 +54,17 @@ export const uploadAdminBulkMenuController = async (req, res, next) => {
         });
 
         return sendResponse(res, 200, 'Bulk upload completed', results);
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const exportBulkMenuController = async (req, res, next) => {
+    try {
+        const workbook = await exportBulkMenu(req.user.userId);
+        res.attachment('quick-commerce-inventory.xlsx');
+        await workbook.xlsx.write(res);
+        res.end();
     } catch (error) {
         next(error);
     }

@@ -29,7 +29,9 @@ const norm = (h) => String(h ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")
 /** Header row → { columnIndex: key }, plus the headers nobody reads. */
 export function mapHeaders(headers) {
   const byAlias = new Map()
-  for (const c of IMPORT_COLUMNS) for (const a of c.aliases) byAlias.set(a, c.key)
+  for (const c of IMPORT_COLUMNS) {
+    for (const header of [c.label, ...c.aliases]) byAlias.set(norm(header), c.key)
+  }
   const map = {}
   const unused = []
   const taken = new Set()

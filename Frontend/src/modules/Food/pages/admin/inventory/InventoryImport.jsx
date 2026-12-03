@@ -32,10 +32,10 @@ export default function InventoryImport() {
   const input = useRef(null)
 
   // The server takes up to 2000 rows a call; send in batches and join the reports.
-  const run = async (rows, dryRun) => {
+  const run = async (rows, dryRun, target = store) => {
     const out = { summary: { create: 0, update: 0, same: 0, error: 0 }, rows: [] }
     for (let i = 0; i < rows.length; i += BATCH) {
-      const res = await inventoryAPI.importProducts({ restaurantId: store, rows: rows.slice(i, i + BATCH), dryRun })
+      const res = await inventoryAPI.importProducts({ restaurantId: target, rows: rows.slice(i, i + BATCH), dryRun })
       const d = res?.data?.data
       for (const k of Object.keys(out.summary)) out.summary[k] += d?.summary?.[k] || 0
       out.rows.push(...(d?.rows || []).map((r) => ({ ...r, row: r.row + i })))
@@ -53,7 +53,7 @@ export default function InventoryImport() {
       const s = await readProductSheet(picked)
       if (!s.rows.length) throw new Error("The sheet has no product rows under the headings")
       setSheet(s)
-      setPreview(await run(s.rows, true))
+      setPreview(await run(s.rows, true, target))
     } catch (err) {
       setSheet(null)
       toast.error(errText(err, "Could not read the file"))
@@ -115,7 +115,7 @@ export default function InventoryImport() {
               </select>
             </label>
             <button type="button" onClick={() => downloadTemplate().catch(() => toast.error("Could not make the template"))} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm">
-              <Download className="h-4 w-4" /> Download template
+              <Download className="h-4 w-4" /> Download sample sheet
             </button>
             <input ref={input} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = "" }} />
             <button

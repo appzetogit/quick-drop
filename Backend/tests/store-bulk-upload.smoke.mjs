@@ -40,7 +40,7 @@ const main = async () => {
     const base = '../src/modules/quickCommerce/modules/food';
     const { FoodRestaurant: Store } = await import(`${base}/restaurant/models/restaurant.model.js`);
     const { FoodItem: StoreItem } = await import(`${base}/admin/models/food.model.js`);
-    const { generateBulkMenuTemplate, processBulkMenuUpload } = await import(`${base}/restaurant/services/bulkUpload.service.js`);
+    const { exportBulkMenu, generateBulkMenuTemplate, processBulkMenuUpload } = await import(`${base}/restaurant/services/bulkUpload.service.js`);
 
     // The store's own template, filled in the way a store would.
     const fromTemplate = async (rows, { deleteFirstSheet = false } = {}) => {
@@ -111,6 +111,40 @@ const main = async () => {
         assert.equal(res.failed, 1);
         assert.equal(res.errors.length, 1);
         assert.match(res.errors[0].error, /not recognised/);
+    });
+
+    await check('sample and a 525-product export round-trip through the importer', async () => {
+        const workbook = await generateBulkMenuTemplate();
+        const sheet = workbook.worksheets[0];
+        assert.equal(sheet.getCell('B2').value, null);
+        assert.equal(workbook.worksheets[1].getCell('B2').value, 'Sample Toor Dal');
+        sheet.getCell('U1').value = 'Variant 4 Name';
+        sheet.getCell('V1').value = 'Variant 4 Price';
+        for (let index = 0; index < 525; index++) {
+            sheet.getRow(index + 2).values = [
+                'Staples', `Round-trip product ${index}`, '', 85, 'Veg', 'No', '5-10 mins',
+                '', 'Small', 50, 'Medium', 70, 'Large', 90, 100, index, `P${index}`,
+                '00123456789', 'Brand', 'packet', 'XL', 110,
+            ];
+        }
+        const imported = await processBulkMenuUpload(grocery._id, await workbook.xlsx.writeBuffer());
+        assert.equal(imported.success, 525, JSON.stringify(imported));
+        assert.equal(imported.failed, 0);
+        const exported = await exportBulkMenu(grocery._id);
+        const copy = new ExcelJS.Workbook();
+        await copy.xlsx.load(await exported.xlsx.writeBuffer());
+        const grid = copy.worksheets[0];
+        const item = grid.getRows(2, grid.actualRowCount - 1).find((row) =>
+            row.getCell('B').value === 'Round-trip product 0');
+        assert.equal(item.getCell('O').value, 100);
+        assert.equal(item.getCell('P').value, 0);
+        assert.equal(item.getCell('R').value, '00123456789');
+        assert.equal(item.getCell('V').value, 110);
+        const count = await StoreItem.countDocuments({ restaurantId: grocery._id });
+        assert.equal(grid.actualRowCount, count + 1);
+        assert.equal((await processBulkMenuUpload(grocery._id, await copy.xlsx.writeBuffer())).success, count);
+        assert.equal(await StoreItem.countDocuments({ restaurantId: grocery._id }), count);
+        assert.equal(await StoreItem.countDocuments({ restaurantId: pharmacy._id }), 2);
     });
 
     await mongoose.disconnect();

@@ -1830,6 +1830,8 @@ export const restaurantAPI = {
     apiClient.patch(`/food/restaurant/foods/${String(id)}`, body ?? {}, {
       contextModule: "restaurant",
     }),
+  exportBulkMenu: () =>
+    apiClient.get("/food/restaurant/bulk-upload/export", { responseType: "blob", contextModule: "restaurant" }),
   bulkUploadTemplate: () =>
     apiClient.get("/food/restaurant/bulk-upload/template", { 
       responseType: 'blob', 

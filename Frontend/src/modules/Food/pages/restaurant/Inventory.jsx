@@ -818,7 +818,17 @@ export default function Inventory() {
 
   // Export: every item with its category, price, variants and stock, as a CSV
   // that opens in Excel (the BOM keeps ₹ and non-English names readable).
-  const handleExportItems = () => {
+  const isQuickStore = localStorage.getItem("restaurant_vertical") === "qc"
+  const handleExportItems = async () => {
+    if (isQuickStore) {
+      try {
+        const response = await restaurantAPI.exportBulkMenu()
+        downloadInventoryFile(response.data, "quick-commerce-inventory.xlsx")
+      } catch {
+        toast.error("Could not export inventory. Please try again.")
+      }
+      return
+    }
     const rows = categories.flatMap((cat) => (cat.items || []).map((item) => [
       cat.name,
       item.name,
@@ -851,17 +861,22 @@ export default function Inventory() {
     toast.success(`Exported ${rows.length} items`)
   }
 
+  const downloadInventoryFile = (blob, filename) => {
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   // Bulk Upload Handlers
   const handleDownloadTemplate = async () => {
     try {
       const response = await restaurantAPI.bulkUploadTemplate()
-      const url = window.URL.createObjectURL(new Blob([response.data]))
-      const link = document.createElement('a')
-      link.href = url
-      link.setAttribute('download', 'Bulk_Menu_Template.xlsx')
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
+      downloadInventoryFile(response.data, isQuickStore ? "Quick-Commerce-Upload-Sample.xlsx" : "Bulk_Menu_Template.xlsx")
       toast.success('Template downloaded successfully')
     } catch (error) {
       debugError('Error downloading template:', error)
@@ -881,7 +896,7 @@ export default function Inventory() {
       
       if (response.data && response.data.success) {
         const results = response.data.data
-        setBulkUploadResults(results)
+        setBulkUploadResults({ ...results, errors: results.details ?? results.errors ?? [] })
         toast.info(`Processed ${results.success + results.failed} items`)
         
         // Refresh data in background without reloading the page
@@ -2902,7 +2917,7 @@ export default function Inventory() {
                   </div>
                   <div className="text-left">
                     <span className="block text-base font-bold text-gray-900">Export Items</span>
-                    <span className="block text-sm text-gray-500 font-medium">Download all items as an Excel (CSV) file</span>
+                    <span className="block text-sm text-gray-500 font-medium">{isQuickStore ? "Download all store items as Excel (.xlsx)" : "Download all items as CSV"}</span>
                   </div>
                 </button>
               </div>
@@ -3064,13 +3079,13 @@ export default function Inventory() {
                         </div>
                         <div className="flex-1 min-w-0">
                           <h3 className="text-base font-black text-slate-900 mb-1">Step 1: Get Template</h3>
-                          <p className="text-sm text-slate-500 font-medium mb-4 leading-relaxed">Download our pre-formatted Excel template to ensure data compatibility.</p>
+                          <p className="text-sm text-slate-500 font-medium mb-4 leading-relaxed">{isQuickStore ? "Use the Sample tab as a guide. Enter your products in the first tab, then upload the workbook." : "Download the Excel template and fill in your products."}</p>
                           <button
                             onClick={handleDownloadTemplate}
                             className="inline-flex items-center gap-2 px-6 py-3 bg-white border border-slate-200 rounded-2xl text-sm font-bold text-slate-700 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all shadow-sm"
                           >
                             <Download className="w-4 h-4" />
-                            Download .xlsx
+                            {isQuickStore ? "Download sample .xlsx" : "Download .xlsx"}
                           </button>
                         </div>
                       </div>

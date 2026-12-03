@@ -748,7 +748,7 @@ export default function HubMenu() {
       
       if (response.data && response.data.success) {
         const results = response.data.data
-        setBulkUploadResults(results)
+        setBulkUploadResults({ ...results, errors: results.details ?? results.errors ?? [] })
         toast.info(`Processed ${results.success + results.failed} items`)
         
         if (results.success > 0) {
