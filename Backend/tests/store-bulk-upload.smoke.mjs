@@ -72,6 +72,32 @@ const main = async () => {
         assert.deepEqual(items, { 'Basmati Rice 1kg': 'Veg', 'Eggs (6 pcs)': 'Non-Veg', 'Dish Soap 500ml': 'Non-Veg' });
     });
 
+    await check('catalog taxonomy is built in and completed variants survive export and reimport', async () => {
+        const workbook = await generateBulkMenuTemplate({ catalog: true });
+        const sheet = workbook.worksheets[0];
+        assert.deepEqual(sheet.getRow(1).values.slice(1, 11), [
+            'Category Type', 'Category', 'Sub Category', 'Brand', 'SKU Name', 'Variant',
+            'MRP (₹)', 'Purchase Price (₹)', 'GST (%)', 'Selling Price (₹)',
+        ]);
+        assert.equal(sheet.rowCount, 229);
+        assert.deepEqual(sheet.getRow(2).values.slice(1, 4), ['Food', 'Atta, Rice & Flours', 'Wheat Atta']);
+        sheet.getCell('F1').value = 'variarant ';
+        sheet.getRow(2).values = ['Food', 'Atta, Rice & Flours', 'Wheat Atta', 'Test Brand', 'Test Atta', '1 kg', 95, 70, 5, 85];
+        sheet.addRow(['Food', 'Atta, Rice & Flours', 'Wheat Atta', 'Test Brand', 'Test Atta', '2 kg', 180, 130, 0, 165]);
+        const result = await processBulkMenuUpload(grocery._id, await workbook.xlsx.writeBuffer());
+        assert.deepEqual([result.success, result.failed], [2, 0], JSON.stringify(result));
+        const saved = await StoreItem.findOne({ restaurantId: grocery._id, name: 'Test Atta' }).lean();
+        assert.deepEqual([saved.categoryType, saved.categoryName, saved.subCategory, saved.brand],
+            ['Food', 'Atta, Rice & Flours', 'Wheat Atta', 'Test Brand']);
+        const sizes = (doc) => doc.variants.map((v) => [v.name, v.price, v.purchasePrice, v.gstRate]);
+        assert.deepEqual(sizes(saved), [['1 kg', 85, 70, 5], ['2 kg', 165, 130, 0]]);
+        const exported = await exportBulkMenu(grocery._id, { catalog: true });
+        const roundTrip = await processBulkMenuUpload(grocery._id, await exported.xlsx.writeBuffer());
+        assert.equal(roundTrip.failed, 0, JSON.stringify(roundTrip));
+        assert.deepEqual(sizes(await StoreItem.findById(saved._id).lean()), sizes(saved));
+        await StoreItem.deleteOne({ _id: saved._id });
+    });
+
     await check('pharmacy: template rows upload', async () => {
         const res = await processBulkMenuUpload(String(pharmacy._id), await fromTemplate([
             ['Pain Relief', 'Paracetamol 500mg (10 tabs)', '', 30, 'Veg', '', '', ''],

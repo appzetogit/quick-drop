@@ -6,6 +6,7 @@ import { FoodRestaurant } from '../models/restaurant.model.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
 import { categoryAllowsFoodType, categoryNameKey, findCategoriesByName, normalizeFoodTypeForCategory, readSheetFoodType } from '../../shared/categoryWorkflow.js';
 import { isHostedUploadUrl, saveImageFromUrl } from '../../../../services/storage.service.js';
+import categoryRows from './bulkUploadCategories.js';
 
 const PREP_TIME_OPTIONS = [
     '5-10 mins', '10-15 mins', '15-20 mins', '20-25 mins', 
@@ -65,8 +66,23 @@ const EXTRA_COLUMNS = [
     ['MRP', 'mrp'], ['Stock quantity', 'stockQty'], ['SKU', 'sku'],
     ['Barcode', 'barcode'], ['Brand', 'brand'], ['Unit', 'unit'],
 ];
+const CATALOG_COLUMNS = [
+    ['Category Type', 'categoryType'], ['Category', 'category'], ['Sub Category', 'subCategory'],
+    ['Brand', 'brand'], ['SKU Name', 'name'], ['Variant', 'size'], ['MRP (₹)', 'mrp'],
+    ['Purchase Price (₹)', 'purchasePrice'], ['GST (%)', 'gstRate'], ['Selling Price (₹)', 'price'],
+];
+const catalogHeaders = new Map([
+    ...CATALOG_COLUMNS.map(([header]) => [header.toLowerCase(), header]),
+    ['variarant', 'Variant'],
+]);
+const legacyHeaders = {
+    'Category*': 'Category',
+    'Item Name*': 'SKU Name',
+    'Base Price*': 'Selling Price (₹)',
+    MRP: 'MRP (₹)',
+};
 
-export async function generateBulkMenuTemplate({ sample = true } = {}) {
+export async function generateBulkMenuTemplate({ sample = true, catalog = false } = {}) {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Menu Template');
 
@@ -89,6 +105,16 @@ export async function generateBulkMenuTemplate({ sample = true } = {}) {
         ...EXTRA_COLUMNS.map(([header, key]) => ({ header, key, width: 20 })),
     ];
 
+    if (catalog) {
+        const existing = sheet.columns.map(({ header, key, width }) => ({ header, key, width }));
+        const keys = new Set(CATALOG_COLUMNS.map(([, key]) => key));
+        sheet.columns = [
+            ...CATALOG_COLUMNS.map(([header, key]) => ({ header, key, width: key === 'category' || key === 'subCategory' ? 32 : 21 })),
+            ...existing.filter(({ key }) => !keys.has(key)),
+        ];
+        sheet.views = [{ state: 'frozen', ySplit: 1 }];
+    }
+
     // Style headers
     sheet.getRow(1).font = { bold: true };
     sheet.getRow(1).fill = {
@@ -98,7 +124,7 @@ export async function generateBulkMenuTemplate({ sample = true } = {}) {
     };
 
     // Add Data Validations for 500 rows
-    for (let i = 2; i <= 501; i++) {
+    for (let i = 2; !catalog && i <= 501; i++) {
         // Food Type Dropdown
         sheet.getCell(`E${i}`).dataValidation = {
             type: 'list',
@@ -136,11 +162,17 @@ export async function generateBulkMenuTemplate({ sample = true } = {}) {
     }
 
     if (sample) {
+        if (catalog) for (const values of categoryRows) sheet.addRow(values);
         const example = workbook.addWorksheet('Sample (do not upload)');
         example.columns = sheet.columns.map(({ header, key, width }) => ({ header, key, width }));
         example.getRow(1).font = { bold: true };
         example.addRow({ category: 'Grocery', name: 'Sample Toor Dal', price: 85, mrp: 95,
             foodType: 'Veg', prepTime: '5-10 mins', stockQty: 20, sku: 'SAMPLE-500' });
+        if (catalog) example.getRow(2).values = {
+            categoryType: 'Food', category: 'Atta, Rice & Flours', subCategory: 'Wheat Atta',
+            brand: 'Example Brand', name: 'Whole Wheat Atta', size: '1 kg', mrp: 95,
+            purchasePrice: 70, gstRate: 5, price: 85,
+        };
     }
     return workbook;
 }
@@ -170,11 +202,16 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
             .toLowerCase();
 
     const columns = new Map();
-    sheet.getRow(1).eachCell((cell, index) => columns.set(normalizeHeader(cell.text), index));
-    const missing = ['Category*', 'Item Name*', 'Base Price*'].filter((h) => !columns.has(normalizeHeader(h)));
+    sheet.getRow(1).eachCell((cell, index) => {
+        const header = normalizeHeader(cell.text);
+        columns.set(normalizeHeader(catalogHeaders.get(header) || header), index);
+    });
+    const columnIndex = (header) => columns.get(normalizeHeader(header)) || columns.get(normalizeHeader(legacyHeaders[header]));
+    const catalog = columns.has('sku name');
+    const missing = ['Category*', 'Item Name*', 'Base Price*'].filter((h) => !columnIndex(h));
     if (missing.length) throw new ValidationError('Missing Excel columns: ' + missing.join(', '));
     const cellAt = (row, header) => {
-        const index = columns.get(normalizeHeader(header));
+        const index = columnIndex(header);
         return index ? row.getCell(index) : null;
     };
     const variantNumbers = [...columns.keys()].map((h) => /^variant (\d+) name$/.exec(h)?.[1])
@@ -184,7 +221,9 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
     if (!restaurant) throw new ValidationError('Restaurant not found');
 
     const items = [];
+    const catalogProducts = new Map();
     const parsingErrors = [];
+    const taxonomyHeaders = new Set(['category type', 'category', 'sub category']);
 
     const getNumericValue = (cell) => {
         if (!cell || cell.value === null || cell.value === undefined) return 0;
@@ -232,6 +271,23 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
                 imageUrl: getTextValue(cellAt(row, 'Image URL')),
                 variants: []
             };
+            if (catalog) {
+                const hasProduct = [...columns].some(([header, index]) => !taxonomyHeaders.has(header) && getTextValue(row.getCell(index)));
+                if (!hasProduct) return;
+                const price = getTextValue(cellAt(row, 'Selling Price (₹)'));
+                if (!price || !Number.isFinite(Number(price)) || Number(price) < 0) throw new Error('Selling Price must be zero or greater');
+                data.price = Number(price);
+                for (const [header, key] of CATALOG_COLUMNS) {
+                    if (!['categoryType', 'subCategory', 'purchasePrice', 'gstRate', 'size'].includes(key)) continue;
+                    const value = getTextValue(cellAt(row, header));
+                    if (!value) continue;
+                    if (key === 'purchasePrice' || key === 'gstRate') {
+                        const number = Number(value);
+                        if (!Number.isFinite(number) || number < 0 || (key === 'gstRate' && number > 100)) throw new Error('Invalid ' + header);
+                        data[key] = number;
+                    } else data[key] = value;
+                }
+            }
 
             // Mandatory Field Check
             if (!data.category || !data.name) {
@@ -253,6 +309,7 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
             // means Veg and only an explicit non-veg value is refused; elsewhere
             // a blank keeps the old default of Non-Veg.
             const sheetFoodType = readSheetFoodType(data.foodType);
+            const hasFoodType = Boolean(data.foodType);
             if (sheetFoodType === null) {
                 parsingErrors.push({ row: rowNumber, error: `Food Type "${data.foodType}" is not recognised. Use Veg or Non-Veg.` });
                 return;
@@ -286,7 +343,22 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
                 if (!name || !price || !Number.isFinite(Number(price)) || Number(price) < 0) {
                     throw new Error('Variant ' + number + ' needs a name and valid price');
                 }
-                data.variants.push({ name, price: Number(price) });
+                const variant = { name, price: Number(price) };
+                for (const [suffix, field] of [['Purchase Price', 'purchasePrice'], ['GST', 'gstRate']]) {
+                    const value = getTextValue(cellAt(row, 'Variant ' + number + ' ' + suffix));
+                    if (!value) continue;
+                    const numberValue = Number(value);
+                    if (!Number.isFinite(numberValue) || numberValue < 0 || (field === 'gstRate' && numberValue > 100)) {
+                        throw new Error('Invalid Variant ' + number + ' ' + suffix);
+                    }
+                    variant[field] = numberValue;
+                }
+                data.variants.push(variant);
+            }
+            if (data.size) {
+                if (data.variants.length) throw new Error('Use either Variant or the numbered variant columns');
+                const { purchasePrice, gstRate } = data;
+                data.variants.push({ name: data.size, price: data.price, purchasePrice, gstRate });
             }
 
             // Backward compatibility guard:
@@ -295,7 +367,21 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
                 return;
             }
 
-            items.push({ data, rowNumber });
+            if (catalog) {
+                const existing = catalogProducts.get(data.name);
+                if (existing) {
+                    if (!existing.data.size || !data.size || categoryNameKey(existing.data.category) !== categoryNameKey(data.category) ||
+                        existing.data.variants.some((v) => v.name.toLowerCase() === data.size.toLowerCase())) {
+                        throw new Error('Repeated SKU names need distinct variants and the same Category');
+                    }
+                    existing.data.variants.push(...data.variants);
+                    existing.rows.push(rowNumber);
+                    return;
+                }
+            }
+            const item = { data, rowNumber, rows: [rowNumber], hasFoodType };
+            items.push(item);
+            if (catalog) catalogProducts.set(data.name, item);
         } catch (err) {
             parsingErrors.push({
                 row: rowNumber,
@@ -309,7 +395,7 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
         throw new ValidationError('No valid items found in the Excel sheet');
     }
 
-    const totalProcessedRows = items.length + parsingErrors.length;
+    const totalProcessedRows = items.reduce((total, item) => total + item.rows.length, parsingErrors.length);
     const results = {
         success: 0,
         failed: parsingErrors.length,
@@ -355,7 +441,7 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
     const existingItems = await FoodItem.find({
         restaurantId: restaurant._id,
         name: { $in: items.map(({ data }) => data.name) },
-    }).select('name variants variantsEnabled').lean();
+    }).select('name foodType variants variantsEnabled').lean();
     const existingByName = new Map(existingItems.map((item) => [item.name, item]));
     const bulkOps = [];
     const bulkRows = [];
@@ -391,7 +477,9 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
                 }
 
                 // 3. Prepare Bulk Operation
-                const normalizedFoodType = normalizeFoodTypeForCategory(data.foodType);
+                const existing = existingByName.get(data.name);
+                const keepFoodType = catalog && existing && !item.hasFoodType;
+                const normalizedFoodType = normalizeFoodTypeForCategory(keepFoodType ? existing.foodType : data.foodType);
                 const categoryScope = String(category?.foodTypeScope || 'Both').trim();
                 if (!categoryAllowsFoodType(categoryScope, normalizedFoodType)) {
                     throw new Error(
@@ -399,10 +487,13 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
                     );
                 }
 
-                const existing = existingByName.get(data.name);
                 const currentVariants = new Map((existing?.variants || []).map((variant) => [variant.name, variant]));
-                const variants = data.variants.map((variant) => ({ ...currentVariants.get(variant.name), ...variant }));
-                bulkRows.push({ row: rowNumber, item: data.name });
+                for (const variant of data.variants) {
+                    const supplied = Object.fromEntries(Object.entries(variant).filter(([, value]) => value !== undefined));
+                    currentVariants.set(variant.name, { ...currentVariants.get(variant.name), ...supplied });
+                }
+                const variants = data.size ? [...currentVariants.values()] : data.variants.map(({ name }) => currentVariants.get(name));
+                bulkRows.push(item.rows.map((row) => ({ row, item: data.name })));
                 bulkOps.push({
                     updateOne: {
                         filter: { name: data.name, restaurantId: restaurant._id },
@@ -410,19 +501,21 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
                             $set: {
                                 categoryId: category._id,
                                 categoryName: category.name,
-                                description: data.description,
-                                price: data.price,
-                                ...(variantNumbers.length && {
+                                ...(!catalog || columns.has('description') ? { description: data.description } : {}),
+                                price: data.size ? Math.min(...variants.map((v) => v.price)) : data.price,
+                                ...(((!catalog && variantNumbers.length) || data.variants.length) && {
                                     variants,
                                     variantsEnabled: variants.length > 0 && (existing?.variantsEnabled ?? true),
                                 }),
                                 ...Object.fromEntries(EXTRA_COLUMNS
                                     .filter(([, key]) => data[key] !== undefined)
                                     .map(([, key]) => [key, data[key]])),
+                                ...Object.fromEntries(['categoryType', 'subCategory', 'purchasePrice', 'gstRate']
+                                    .filter((key) => data[key] !== undefined).map((key) => [key, data[key]])),
                                 ...(finalImageUrl && { image: finalImageUrl }),
-                                foodType: normalizedFoodType,
-                                isRecommended: data.isRecommended,
-                                preparationTime: data.prepTime,
+                                ...(!keepFoodType ? { foodType: normalizedFoodType } : {}),
+                                ...(!catalog || columns.has('recommended (yes/no)') ? { isRecommended: data.isRecommended } : {}),
+                                ...(!catalog || data.prepTime ? { preparationTime: data.prepTime } : {}),
                                 approvalStatus,
                                 ...(approvalStatus === 'pending'
                                     ? { requestedAt: new Date(), approvedAt: null }
@@ -436,12 +529,12 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
                 });
 
             } catch (err) {
-                results.failed++;
-                results.details.push({
-                    row: item.rowNumber,
+                results.failed += item.rows.length;
+                results.details.push(...item.rows.map((row) => ({
+                    row,
                     item: item?.data?.name || 'Unknown Entry',
                     error: err.message
-                });
+                })));
             }
         });
 
@@ -456,8 +549,9 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
             console.error('Bulk write failed:', bulkErr.message);
             if (!bulkErr.writeErrors?.length || bulkErr.result?.getWriteConcernError?.()) throw bulkErr;
             for (const failure of bulkErr.writeErrors) {
-                results.failed++;
-                results.details.push({ ...bulkRows[failure.index], error: failure.errmsg || failure.message });
+                const rows = bulkRows[failure.index];
+                results.failed += rows.length;
+                results.details.push(...rows.map((row) => ({ ...row, error: failure.errmsg || failure.message })));
             }
         }
     }
@@ -505,11 +599,11 @@ function escapeRegExp(string) {
     return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export async function exportBulkMenu(restaurantId) {
+export async function exportBulkMenu(restaurantId, { catalog = false } = {}) {
     const items = await FoodItem.find({ restaurantId })
-        .select('categoryName name description price foodType isRecommended preparationTime image variants mrp stockQty sku barcode brand unit')
+        .select('categoryName categoryType subCategory name description price foodType isRecommended preparationTime image variants mrp stockQty sku barcode brand unit purchasePrice gstRate')
         .sort({ categoryName: 1, name: 1, _id: 1 }).lean();
-    const workbook = await generateBulkMenuTemplate({ sample: false });
+    const workbook = await generateBulkMenuTemplate({ sample: false, catalog });
     const sheet = workbook.worksheets[0];
     const maxVariants = items.reduce((max, item) => Math.max(max, item.variants?.length || 0), 3);
     for (let number = 4; number <= maxVariants; number++) {
@@ -518,6 +612,16 @@ export async function exportBulkMenu(restaurantId) {
             column.header = 'Variant ' + number + ' ' + field;
             column.key = 'v' + number + field;
             column.width = 20;
+        }
+    }
+    if (catalog) {
+        for (let number = 1; number <= maxVariants; number++) {
+            for (const [header, suffix] of [['Purchase Price', 'PurchasePrice'], ['GST', 'Gst']]) {
+                const column = sheet.getColumn(sheet.columns.length + 1);
+                column.header = 'Variant ' + number + ' ' + header;
+                column.key = 'v' + number + suffix;
+                column.width = 24;
+            }
         }
     }
     for (const item of items) {
@@ -532,6 +636,10 @@ export async function exportBulkMenu(restaurantId) {
             const number = index + 1;
             row['v' + number + 'Name'] = variant.name;
             row['v' + number + 'Price'] = variant.price;
+            if (catalog) {
+                row['v' + number + 'PurchasePrice'] = variant.purchasePrice;
+                row['v' + number + 'Gst'] = variant.gstRate;
+            }
         });
         sheet.addRow(row);
     }

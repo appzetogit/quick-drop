@@ -38,6 +38,8 @@ const foodSchema = new mongoose.Schema(
         restaurantId: { type: mongoose.Schema.Types.ObjectId, ref: 'QCRestaurant', required: true, index: true },
         categoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'QCCategory', index: true },
         categoryName: { type: String, trim: true, default: '' },
+        categoryType: { type: String, trim: true },
+        subCategory: { type: String, trim: true },
         name: { type: String, required: true, trim: true, index: true },
         description: { type: String, trim: true, default: '' },
         price: { type: Number, required: true, min: 0 },

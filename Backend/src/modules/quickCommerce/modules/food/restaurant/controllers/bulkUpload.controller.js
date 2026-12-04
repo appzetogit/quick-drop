@@ -1,10 +1,12 @@
 import { sendResponse, sendError } from '../../../../utils/response.js';
 import { exportBulkMenu, generateBulkMenuTemplate, processBulkMenuUpload } from '../services/bulkUpload.service.js';
+import { FoodRestaurant } from '../models/restaurant.model.js';
 
+const usesCatalog = async (id) => (await FoodRestaurant.findById(id).select('storeType').lean())?.storeType !== 'pharmacy';
 
 export const downloadBulkMenuTemplateController = async (req, res, next) => {
     try {
-        const workbook = await generateBulkMenuTemplate();
+        const workbook = await generateBulkMenuTemplate({ catalog: await usesCatalog(req.user.userId) });
         
         res.setHeader(
             'Content-Type',
@@ -61,7 +63,7 @@ export const uploadAdminBulkMenuController = async (req, res, next) => {
 
 export const exportBulkMenuController = async (req, res, next) => {
     try {
-        const workbook = await exportBulkMenu(req.user.userId);
+        const workbook = await exportBulkMenu(req.user.userId, { catalog: await usesCatalog(req.user.userId) });
         res.attachment('quick-commerce-inventory.xlsx');
         await workbook.xlsx.write(res);
         res.end();
