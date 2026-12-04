@@ -27,6 +27,25 @@ const svc = await import('../src/modules/quickCommerce/modules/food/restaurant/s
 const store = await FoodRestaurant.collection.insertOne({ restaurantName: 'Gupta Kirana', storeType: 'kirana', status: 'approved' });
 const storeId = String(store.insertedId);
 
+await check('Inventory Add Item uses the same taxonomy and persists its manual fields', async () => {
+  const selection = { categoryType: 'Food', categoryName: 'Atta, Rice & Flours', subCategory: 'Wheat Atta' };
+  const image = 'https://example.test/atta.jpg';
+  const form = { ...selection, name: 'Catalog Atta', brand: 'Test Brand', mrp: 95, purchasePrice: 70, gstRate: 5, price: 85, image };
+  const product = await svc.createRestaurantFood(storeId, {
+    ...form, variants: [{ name: '1 kg', price: 85, otherPrice: 95, purchasePrice: 70, gstRate: 5, stockQty: 0 }],
+  });
+  assert.deepEqual([product.categoryType, product.categoryName, product.subCategory], Object.values(selection));
+  assert.deepEqual([product.brand, product.mrp, product.purchasePrice, product.gstRate, product.price, product.image],
+    ['Test Brand', 95, 70, 5, 85, image]);
+  assert.equal(product.approvalStatus, 'pending');
+  assert.equal(product.variantsEnabled, true);
+  assert.equal(product.variants[0].stockQty, 0);
+  const loose = await svc.createRestaurantFood(storeId, { ...form, name: 'Loose Atta', stockQty: 12.5 });
+  assert.equal(loose.stockQty, 12.5);
+  assert.equal(String(loose.categoryId), String(product.categoryId));
+  await assert.rejects(svc.createRestaurantFood(storeId, { ...form, subCategory: 'Invalid' }), /matching Category Type/);
+});
+
 let atta;
 await check('a product in one pack: brand, pack size, MRP, GST, codes, expiry are saved', async () => {
   const food = await svc.createRestaurantFood(storeId, {

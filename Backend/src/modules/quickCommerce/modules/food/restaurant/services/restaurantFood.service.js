@@ -4,6 +4,7 @@ import { FoodItem } from '../../admin/models/food.model.js';
 import { FoodCategory } from '../../admin/models/category.model.js';
 import { normalizeFoodImages } from '../../admin/services/foodImages.util.js';
 import { FoodRestaurant } from '../models/restaurant.model.js';
+import { isCatalogCategory } from './bulkUploadCategories.js';
 import {
     extractRawFoodVariants,
     getFoodDisplayOtherPrice,
@@ -14,6 +15,8 @@ import {
 import {
     backfillLegacyCategoryWorkflow,
     categoryAllowsFoodType,
+    categoryNameKey,
+    findCategoriesByName,
     PURE_VEG_CATEGORY_FILTER,
     categoryAllowedForPureVeg,
     pureVegAllowsFoodType,
@@ -134,14 +137,14 @@ const parseStockResumeAt = (value) => {
  * them would either wipe a seller's count on an unrelated edit, or make an
  * unlimited item impossible to go back to.
  */
-const parseStockNumber = (value, { min = 0 } = {}) => {
+const parseStockNumber = (value, { min = 0, fractional = false } = {}) => {
     if (value === undefined) return undefined;
     if (value === null || value === '') return null;
     const num = Number(value);
     if (!Number.isFinite(num) || num < min) {
         throw new ValidationError('Stock values must be whole numbers of zero or more');
     }
-    return Math.floor(num);
+    return fractional ? Math.round(num * 1000) / 1000 : Math.floor(num);
 };
 
 /**
@@ -154,6 +157,11 @@ const buildCatalogUpdate = (body = {}) => {
     const update = {};
 
     if (body.brand !== undefined) update.brand = toStr(body.brand);
+    if (body.purchasePrice !== undefined) {
+        const price = body.purchasePrice === null || body.purchasePrice === '' ? null : Number(body.purchasePrice);
+        if (price !== null && (!Number.isFinite(price) || price < 0)) throw new ValidationError('Purchase price must be zero or greater');
+        update.purchasePrice = price;
+    }
     if (body.packSize !== undefined) update.packSize = toStr(body.packSize);
     if (body.sku !== undefined) update.sku = toStr(body.sku);
     if (body.barcode !== undefined) update.barcode = toStr(body.barcode);
@@ -273,7 +281,7 @@ const getRestaurantContext = async (restaurantId) => {
     }
 
     const restaurant = await FoodRestaurant.findById(restaurantId)
-        .select('pureVegRestaurant')
+        .select('pureVegRestaurant storeType zoneId')
         .lean();
     if (!restaurant?._id) {
         throw new ValidationError('Restaurant not found');
@@ -281,7 +289,9 @@ const getRestaurantContext = async (restaurantId) => {
 
     return {
         restaurantId: new mongoose.Types.ObjectId(String(restaurantId)),
-        pureVegRestaurant: restaurant.pureVegRestaurant === true
+        pureVegRestaurant: restaurant.pureVegRestaurant === true,
+        storeType: restaurant.storeType,
+        zoneId: restaurant.zoneId,
     };
 };
 
@@ -457,6 +467,27 @@ export async function listLowStockFoods(restaurantId) {
     return { items: low, total: low.length };
 }
 
+async function resolveCatalogSelection(context, body) {
+    const categoryType = toStr(body.categoryType);
+    const categoryName = toStr(body.categoryName);
+    const subCategory = toStr(body.subCategory);
+    if (context.storeType === 'pharmacy' || !isCatalogCategory(categoryType, categoryName, subCategory)) {
+        throw new ValidationError('Choose matching Category Type, Category, and Subcategory');
+    }
+    const categories = await findCategoriesByName(FoodCategory, [categoryName], context);
+    let category = categories.get(categoryNameKey(categoryName));
+    if (!category) {
+        category = await FoodCategory.findOneAndUpdate(
+            { restaurantId: context.restaurantId, name: categoryName, isActive: true, approvalStatus: 'approved' },
+            { $setOnInsert: { createdByRestaurantId: context.restaurantId, zoneId: context.zoneId } },
+            { new: true, upsert: true }
+        );
+    }
+    const foodType = context.pureVegRestaurant || category.foodTypeScope === 'Veg' ? 'Veg' : 'Non-Veg';
+    const resolved = await resolveCategoryForRestaurant(context, { categoryId: category._id, foodType });
+    return { ...resolved, categoryType, subCategory, foodType };
+}
+
 export async function createRestaurantFood(restaurantId, body = {}) {
     const context = await getRestaurantContext(restaurantId);
 
@@ -467,22 +498,27 @@ export async function createRestaurantFood(restaurantId, body = {}) {
     const { price, otherPrice, variants } = getCreateFoodPricing(body);
     const catalogFields = buildCatalogUpdate(body);
     assertPriceWithinMrp(price, catalogFields.mrp, variants);
+    const isCatalogItem = body.categoryType !== undefined || body.subCategory !== undefined;
+    const stockQty = parseStockNumber(body.stockQty, { fractional: isCatalogItem });
 
     const description = toStr(body.description);
     const isAvailable = body.isAvailable !== false;
-    const foodType = normalizeFoodType(body.foodType);
+    const catalogSelection = isCatalogItem ? await resolveCatalogSelection(context, body) : null;
+    const foodType = catalogSelection?.foodType || normalizeFoodType(body.foodType);
     const preparationTime = toStr(body.preparationTime);
-    const { categoryObjectId, categoryName } = await resolveCategoryForRestaurant(context, { ...body, foodType });
+    const { categoryObjectId, categoryName } = catalogSelection || await resolveCategoryForRestaurant(context, { ...body, foodType });
 
     const doc = await FoodItem.create({
         restaurantId,
         categoryId: categoryObjectId,
         categoryName: categoryName || '',
+        ...(catalogSelection && { categoryType: catalogSelection.categoryType, subCategory: catalogSelection.subCategory }),
         name,
         description,
         price,
         otherPrice,
         variants,
+        ...(catalogSelection && { variantsEnabled: variants.length > 0 }),
         // Same normaliser the admin service uses, so a dish gets the same
         // image/images relationship regardless of which panel created it.
         ...(normalizeFoodImages(body) ?? { image: '', images: [] }),
@@ -490,7 +526,7 @@ export async function createRestaurantFood(restaurantId, body = {}) {
         isAvailable,
         // Undefined leaves the schema default (null = untracked), so a seller
         // who never enters a count keeps the old always-in-stock behaviour.
-        stockQty: parseStockNumber(body.stockQty) ?? undefined,
+        stockQty: stockQty ?? undefined,
         lowStockThreshold: parseStockNumber(body.lowStockThreshold) ?? undefined,
         maxQtyPerOrder: parseStockNumber(body.maxQtyPerOrder, { min: 1 }) ?? undefined,
         ...catalogFields,

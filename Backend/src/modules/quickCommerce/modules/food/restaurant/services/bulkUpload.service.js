@@ -6,7 +6,7 @@ import { FoodRestaurant } from '../models/restaurant.model.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
 import { categoryAllowsFoodType, categoryNameKey, findCategoriesByName, normalizeFoodTypeForCategory, readSheetFoodType } from '../../shared/categoryWorkflow.js';
 import { isHostedUploadUrl, saveImageFromUrl } from '../../../../services/storage.service.js';
-import categoryRows from './bulkUploadCategories.js';
+import categoryRows, { isCatalogCategory } from './bulkUploadCategories.js';
 
 const PREP_TIME_OPTIONS = [
     '5-10 mins', '10-15 mins', '15-20 mins', '20-25 mins', 
@@ -86,7 +86,6 @@ const legacyHeaders = {
     'Base Price*': 'Selling Price',
     'Stock quantity': 'Quantity',
 };
-const catalogTaxonomy = new Set(categoryRows.map((values) => JSON.stringify(values)));
 
 function addCatalogDropdowns(workbook, sheet) {
     const choices = workbook.addWorksheet('Category Options', { state: 'veryHidden' });
@@ -343,7 +342,7 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
                         data[key] = number;
                     } else data[key] = value;
                 }
-                if (usesDropdowns && !catalogTaxonomy.has(JSON.stringify([data.categoryType, data.category, data.subCategory]))) {
+                if (usesDropdowns && !isCatalogCategory(data.categoryType, data.category, data.subCategory)) {
                     throw new Error('Choose matching Category Type, Category, and Subcategory from the dropdowns');
                 }
             }

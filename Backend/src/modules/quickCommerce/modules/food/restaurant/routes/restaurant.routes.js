@@ -78,6 +78,7 @@ import {
 import {
     downloadBulkMenuTemplateController,
     exportBulkMenuController,
+    getCatalogCategoriesController,
     uploadBulkMenuController
 } from '../controllers/bulkUpload.controller.js';
 import * as orderController from '../../orders/controllers/order.controller.js';
@@ -412,6 +413,7 @@ router.patch('/foods/:id', authMiddleware, requireRestaurant, async (req, res, n
 // Bulk Menu Upload
 router.get('/bulk-upload/export', authMiddleware, requireRestaurant, exportBulkMenuController);
 router.get('/bulk-upload/template', authMiddleware, requireRestaurant, downloadBulkMenuTemplateController);
+router.get('/catalog-categories', authMiddleware, requireRestaurant, getCatalogCategoriesController);
 router.post('/bulk-upload', authMiddleware, requireRestaurant, upload.single('file'), uploadBulkMenuController);
 
 // Add-ons (restaurant dashboard) - approval handled by admin.

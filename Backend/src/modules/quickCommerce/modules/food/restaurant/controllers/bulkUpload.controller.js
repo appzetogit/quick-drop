@@ -1,9 +1,18 @@
 import { sendResponse, sendError } from '../../../../utils/response.js';
 import { exportBulkMenu, generateBulkMenuTemplate, processBulkMenuUpload } from '../services/bulkUpload.service.js';
 import { FoodRestaurant } from '../models/restaurant.model.js';
+import categoryRows from '../services/bulkUploadCategories.js';
 
 const usesCatalog = async (id) => (await FoodRestaurant.findById(id).select('storeType').lean())?.storeType !== 'pharmacy';
 
+export const getCatalogCategoriesController = async (req, res, next) => {
+    try {
+        const categories = (await usesCatalog(req.user.userId)) ? categoryRows : null;
+        return sendResponse(res, 200, 'Catalog categories', { categories });
+    } catch (error) {
+        next(error);
+    }
+};
 export const downloadBulkMenuTemplateController = async (req, res, next) => {
     try {
         const workbook = await generateBulkMenuTemplate({ catalog: await usesCatalog(req.user.userId) });

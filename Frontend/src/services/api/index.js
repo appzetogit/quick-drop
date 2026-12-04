@@ -1832,6 +1832,8 @@ export const restaurantAPI = {
     }),
   exportBulkMenu: () =>
     apiClient.get("/food/restaurant/bulk-upload/export", { responseType: "blob", contextModule: "restaurant" }),
+  catalogCategories: (signal) =>
+    apiClient.get("/food/restaurant/catalog-categories", { contextModule: "restaurant", signal }),
   bulkUploadTemplate: () =>
     apiClient.get("/food/restaurant/bulk-upload/template", { 
       responseType: 'blob', 

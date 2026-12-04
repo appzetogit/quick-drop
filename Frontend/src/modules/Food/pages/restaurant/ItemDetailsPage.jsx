@@ -35,6 +35,7 @@ import { toast } from "sonner"
 import { ImageSourcePicker } from "@food/components/ImageSourcePicker"
 import { isFlutterBridgeAvailable } from "@food/utils/imageUploadUtils"
 import { getStoredFoodVariants } from "@food/utils/foodVariants"
+import CatalogItemForm from "./CatalogItemForm"
 
 const debugLog = (...args) => {}
 const debugWarn = (...args) => {}
@@ -228,6 +229,16 @@ function AddonPicker({ addons, picked = [], onChange, size = "md" }) {
 }
 
 export default function ItemDetailsPage() {
+  const { id } = useParams()
+  const { state } = useLocation()
+  const menuEditor = useMenuEditor()
+  const isQuickInventoryAdd = id === "new" && state?.backTo === "/food/restaurant/inventory" &&
+    !menuEditor && localStorage.getItem("restaurant_vertical") === "qc"
+  if (isQuickInventoryAdd) return <CatalogItemForm fallback={<MenuItemDetailsPage />} />
+  return <MenuItemDetailsPage />
+}
+
+function MenuItemDetailsPage() {
   const navigate = useNavigate()
   const restaurantGoBack = useRestaurantBackNavigation()
   // Run by the admin for one restaurant (MenuEditorContext), or by the

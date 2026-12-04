@@ -1,4 +1,4 @@
-export default [
+const categoryRows = [
     ["Food", "Atta, Rice & Flours", "Wheat Atta"],
     ["Food", "Atta, Rice & Flours", "Multigrain Atta"],
     ["Food", "Atta, Rice & Flours", "Maida"],
@@ -228,3 +228,10 @@ export default [
     ["Non-Food", "Stationery", "Marker"],
     ["Non-Food", "Stationery", "Tape"]
 ];
+
+const catalogTaxonomy = new Set(categoryRows.map((values) => JSON.stringify(values)));
+
+export const isCatalogCategory = (type, category, subcategory) =>
+    catalogTaxonomy.has(JSON.stringify([type, category, subcategory]));
+
+export default categoryRows;
