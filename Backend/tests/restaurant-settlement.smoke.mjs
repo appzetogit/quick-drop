@@ -173,6 +173,7 @@ await check('custom payment excludes locked bills, preserves history and locks i
     const preview = await stl.getCycle(range);
     assert.equal(preview.lines.length, 1);
     assert.equal(preview.balance, 1000);
+    assert.deepEqual(preview.otherSettlements, [{ cycleKey: '2026-11-2', settlementNo: old.find((s) => s.cycle === 2).settlementNo, orders: 1 }]);
     const payment = { ...range, amount: 100, mode: 'cash', officerId: String(officer), requestId: 'custom-click' };
     const auto = await FoodRestaurantWithdrawal.create({ restaurantId: rest, amount: 100, status: 'pending', autoCreated: true });
     await assert.rejects(stl.recordPayment(payment), /automatic withdrawal/);

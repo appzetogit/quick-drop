@@ -136,6 +136,13 @@ export default function RestaurantSettlement() {
     setCycle(c)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
+  const openHistory = (entry) => {
+    if (entry.cycle === 0) {
+      setStartDate(entry.startDate)
+      setEndDate(entry.endDate)
+    }
+    open(restaurantId, entry.year, entry.month, entry.cycle)
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 lg:p-6">
@@ -208,11 +215,17 @@ export default function RestaurantSettlement() {
             <button type="button" onClick={() => setRestaurantId("")} className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900">
               <ArrowLeft className="h-4 w-4" /> All restaurants
             </button>
+            {(data.otherSettlements || []).map(({ cycleKey, settlementNo, orders }) => {
+              const entry = history.find((item) => item.key === cycleKey)
+              return (
+                <div key={cycleKey} className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+                  {orders} {orders === 1 ? "order is" : "orders are"} already included in {settlementNo}.
+                  {entry && <button type="button" className="ml-2 font-semibold underline" onClick={() => openHistory(entry)}>Open {entry.label}</button>}
+                </div>
+              )
+            })}
             <CycleView data={data} restaurantName={restaurantName} officers={officers} params={params} restaurantId={restaurantId} onChanged={load} />
-            <History rows={history} current={data.cycle.key} onOpen={(h) => {
-              if (h.cycle === 0) { setStartDate(h.startDate); setEndDate(h.endDate) }
-              open(restaurantId, h.year, h.month, h.cycle)
-            }} />
+            <History rows={history} current={data.cycle.key} onOpen={openHistory} />
           </>
         )}
       </div>
@@ -347,7 +360,7 @@ function CycleView({ data, restaurantName, officers, params, restaurantId, onCha
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {data.lines.length === 0 && <tr><td colSpan={10} className="px-4 py-10 text-center text-slate-500">No delivered orders in this cycle.</td></tr>}
+              {data.lines.length === 0 && <tr><td colSpan={10} className="px-4 py-10 text-center text-slate-500">No eligible bills available for this settlement.</td></tr>}
               {data.lines.map((l) => (
                 <tr key={l.orderId} className={l.locked ? "" : data.settlement ? "bg-amber-50/50" : ""}>
                   <td className="px-3 py-2 text-slate-700">{day(l.orderDate)}</td>

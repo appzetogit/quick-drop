@@ -169,15 +169,19 @@ function statusOf(s, balance) {
 }
 
 /** Orders already locked into some settlement, out of these. */
-async function lockedOrderIds(orderIds) {
-    if (!orderIds.length) return new Set();
+async function lockedOrders(orderIds) {
+    if (!orderIds.length) return [];
     const rows = await FoodRestaurantSettlement.aggregate([
         { $match: { 'lines.orderId': { $in: orderIds } } },
         { $unwind: '$lines' },
         { $match: { 'lines.orderId': { $in: orderIds } } },
-        { $project: { _id: 0, id: '$lines.orderId' } },
+        { $project: { _id: 0, id: '$lines.orderId', settlementNo: 1, cycleKey: 1 } },
     ]);
-    return new Set(rows.map((r) => String(r.id)));
+    return rows;
+}
+
+async function lockedOrderIds(orderIds) {
+    return new Set((await lockedOrders(orderIds)).map((r) => String(r.id)));
 }
 
 const describePayment = (p) => ({
@@ -231,7 +235,14 @@ export async function getCycle(params = {}) {
 
     const live = await billsInWindow(w, restaurantId);
     const lockedHere = new Set((settlement?.lines || []).map((l) => String(l.orderId)));
-    const elsewhere = await lockedOrderIds(live.filter((l) => !lockedHere.has(String(l.orderId))).map((l) => l.orderId));
+    const otherLocks = await lockedOrders(live.filter((l) => !lockedHere.has(String(l.orderId))).map((l) => l.orderId));
+    const elsewhere = new Set(otherLocks.map((lock) => String(lock.id)));
+    const otherSettlements = new Map();
+    for (const { cycleKey, settlementNo } of otherLocks) {
+        const entry = otherSettlements.get(cycleKey) || { cycleKey, settlementNo, orders: 0 };
+        entry.orders += 1;
+        otherSettlements.set(cycleKey, entry);
+    }
     const unlocked = live.filter((l) => !lockedHere.has(String(l.orderId)) && !elsewhere.has(String(l.orderId)));
 
     const lines = [
@@ -270,6 +281,7 @@ export async function getCycle(params = {}) {
         settlementNo: settlement?.settlementNo || settlementNoOf(w, restaurantId),
         lines,
         unlockedCount: unlocked.length,
+        otherSettlements: [...otherSettlements.values()],
         totals,
         carriedIn: settlement ? carriedIn : willCarry,
         carriedInPreview: !settlement && willCarry > 0,
