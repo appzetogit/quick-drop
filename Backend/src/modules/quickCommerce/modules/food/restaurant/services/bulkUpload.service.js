@@ -67,20 +67,73 @@ const EXTRA_COLUMNS = [
     ['Barcode', 'barcode'], ['Brand', 'brand'], ['Unit', 'unit'],
 ];
 const CATALOG_COLUMNS = [
-    ['Category Type', 'categoryType'], ['Category', 'category'], ['Sub Category', 'subCategory'],
-    ['Brand', 'brand'], ['SKU Name', 'name'], ['Variant', 'size'], ['MRP (₹)', 'mrp'],
-    ['Purchase Price (₹)', 'purchasePrice'], ['GST (%)', 'gstRate'], ['Selling Price (₹)', 'price'],
+    ['Category Type', 'categoryType'], ['Category', 'category'], ['Subcategory', 'subCategory'],
+    ['Brand', 'brand'], ['SKU Name', 'name'], ['Variant', 'size'], ['MRP', 'mrp'],
+    ['Purchase Price', 'purchasePrice'], ['GST (%)', 'gstRate'], ['Selling Price', 'price'],
+    ['Quantity', 'stockQty'], ['Image URL', 'imageUrl'],
 ];
 const catalogHeaders = new Map([
     ...CATALOG_COLUMNS.map(([header]) => [header.toLowerCase(), header]),
     ['variarant', 'Variant'],
+    ['sub category', 'Subcategory'],
+    ['mrp (₹)', 'MRP'],
+    ['purchase price (₹)', 'Purchase Price'],
+    ['selling price (₹)', 'Selling Price'],
 ]);
 const legacyHeaders = {
     'Category*': 'Category',
     'Item Name*': 'SKU Name',
-    'Base Price*': 'Selling Price (₹)',
-    MRP: 'MRP (₹)',
+    'Base Price*': 'Selling Price',
+    'Stock quantity': 'Quantity',
 };
+const catalogTaxonomy = new Set(categoryRows.map((values) => JSON.stringify(values)));
+
+function addCatalogDropdowns(workbook, sheet) {
+    const choices = workbook.addWorksheet('Category Options', { state: 'veryHidden' });
+    const byType = new Map();
+    for (const [type, category, subcategory] of categoryRows) {
+        if (!byType.has(type)) byType.set(type, new Map());
+        const categories = byType.get(type);
+        if (!categories.has(category)) categories.set(category, []);
+        categories.get(category).push(subcategory);
+    }
+
+    let nextRow = 2;
+    const addList = (name, values) => {
+        const start = nextRow;
+        for (const value of values) choices.getCell(`A${nextRow++}`).value = value;
+        workbook.definedNames.add(`'Category Options'!$A$${start}:$A$${nextRow - 1}`, name);
+    };
+    workbook.definedNames.add("'Category Options'!$A$1", 'QC_Empty');
+    addList('QC_Types', byType.keys());
+    let typeRow = 1;
+    let categoryRow = 1;
+    for (const [type, categories] of byType) {
+        const typeList = `QC_Categories_${typeRow}`;
+        choices.getCell(`C${typeRow}`).value = type;
+        choices.getCell(`D${typeRow++}`).value = typeList;
+        addList(typeList, categories.keys());
+        for (const [category, subcategories] of categories) {
+            const subcategoryList = `QC_Subcategories_${categoryRow}`;
+            choices.getCell(`F${categoryRow}`).value = `${type}|${category}`;
+            choices.getCell(`G${categoryRow++}`).value = subcategoryList;
+            addList(subcategoryList, subcategories);
+        }
+    }
+    workbook.definedNames.add(`'Category Options'!$C$1:$D$${typeRow - 1}`, 'QC_CategoryMap');
+    workbook.definedNames.add(`'Category Options'!$F$1:$G$${categoryRow - 1}`, 'QC_SubcategoryMap');
+
+    const validate = (formula) => ({
+        type: 'list', allowBlank: true, showErrorMessage: true, errorStyle: 'stop',
+        errorTitle: 'Choose a category option', error: 'Select a value from the dropdown.',
+        formulae: [formula],
+    });
+    sheet.dataValidations.add('A2:A1001', validate('QC_Types'));
+    for (let row = 2; row <= 1001; row++) {
+        sheet.dataValidations.add(`B${row}`, validate(`INDIRECT(IFERROR(VLOOKUP($A${row},QC_CategoryMap,2,FALSE),"QC_Empty"))`));
+        sheet.dataValidations.add(`C${row}`, validate(`INDIRECT(IFERROR(VLOOKUP($A${row}&"|"&$B${row},QC_SubcategoryMap,2,FALSE),"QC_Empty"))`));
+    }
+}
 
 export async function generateBulkMenuTemplate({ sample = true, catalog = false } = {}) {
     const workbook = new ExcelJS.Workbook();
@@ -108,9 +161,10 @@ export async function generateBulkMenuTemplate({ sample = true, catalog = false 
     if (catalog) {
         const existing = sheet.columns.map(({ header, key, width }) => ({ header, key, width }));
         const keys = new Set(CATALOG_COLUMNS.map(([, key]) => key));
+        sheet.getRow(1).values = [];
         sheet.columns = [
             ...CATALOG_COLUMNS.map(([header, key]) => ({ header, key, width: key === 'category' || key === 'subCategory' ? 32 : 21 })),
-            ...existing.filter(({ key }) => !keys.has(key)),
+            ...(!sample ? existing.filter(({ key }) => !keys.has(key)) : []),
         ];
         sheet.views = [{ state: 'frozen', ySplit: 1 }];
     }
@@ -171,8 +225,9 @@ export async function generateBulkMenuTemplate({ sample = true, catalog = false 
         if (catalog) example.getRow(2).values = {
             categoryType: 'Food', category: 'Atta, Rice & Flours', subCategory: 'Wheat Atta',
             brand: 'Example Brand', name: 'Whole Wheat Atta', size: '1 kg', mrp: 95,
-            purchasePrice: 70, gstRate: 5, price: 85,
+            purchasePrice: 70, gstRate: 5, price: 85, stockQty: 20,
         };
+        if (catalog) addCatalogDropdowns(workbook, sheet);
     }
     return workbook;
 }
@@ -192,7 +247,7 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
     // By position, not getWorksheet(1): that argument is a worksheet *id*, and a
     // workbook whose first sheet carries a different id -- ordinary after sheets
     // have been deleted and the file re-saved -- came back undefined.
-    const sheet = workbook.worksheets.find((worksheet) => worksheet.name !== 'Sample (do not upload)');
+    const sheet = workbook.worksheets.find((worksheet) => worksheet.state === 'visible' && worksheet.name !== 'Sample (do not upload)');
     if (!sheet) throw new ValidationError(describeUnreadableWorkbook(fileBuffer));
 
     const normalizeHeader = (value) =>
@@ -208,6 +263,7 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
     });
     const columnIndex = (header) => columns.get(normalizeHeader(header)) || columns.get(normalizeHeader(legacyHeaders[header]));
     const catalog = columns.has('sku name');
+    const usesDropdowns = catalog && Boolean(workbook.getWorksheet('Category Options'));
     const missing = ['Category*', 'Item Name*', 'Base Price*'].filter((h) => !columnIndex(h));
     if (missing.length) throw new ValidationError('Missing Excel columns: ' + missing.join(', '));
     const cellAt = (row, header) => {
@@ -223,7 +279,7 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
     const items = [];
     const catalogProducts = new Map();
     const parsingErrors = [];
-    const taxonomyHeaders = new Set(['category type', 'category', 'sub category']);
+    const taxonomyHeaders = new Set(['category type', 'category', 'subcategory']);
 
     const getNumericValue = (cell) => {
         if (!cell || cell.value === null || cell.value === undefined) return 0;
@@ -274,7 +330,7 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
             if (catalog) {
                 const hasProduct = [...columns].some(([header, index]) => !taxonomyHeaders.has(header) && getTextValue(row.getCell(index)));
                 if (!hasProduct) return;
-                const price = getTextValue(cellAt(row, 'Selling Price (₹)'));
+                const price = getTextValue(cellAt(row, 'Selling Price'));
                 if (!price || !Number.isFinite(Number(price)) || Number(price) < 0) throw new Error('Selling Price must be zero or greater');
                 data.price = Number(price);
                 for (const [header, key] of CATALOG_COLUMNS) {
@@ -286,6 +342,9 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
                         if (!Number.isFinite(number) || number < 0 || (key === 'gstRate' && number > 100)) throw new Error('Invalid ' + header);
                         data[key] = number;
                     } else data[key] = value;
+                }
+                if (usesDropdowns && !catalogTaxonomy.has(JSON.stringify([data.categoryType, data.category, data.subCategory]))) {
+                    throw new Error('Choose matching Category Type, Category, and Subcategory from the dropdowns');
                 }
             }
 
@@ -344,7 +403,7 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
                     throw new Error('Variant ' + number + ' needs a name and valid price');
                 }
                 const variant = { name, price: Number(price) };
-                for (const [suffix, field] of [['Purchase Price', 'purchasePrice'], ['GST', 'gstRate']]) {
+                for (const [suffix, field] of [['MRP', 'otherPrice'], ['Purchase Price', 'purchasePrice'], ['GST', 'gstRate'], ['Quantity', 'stockQty']]) {
                     const value = getTextValue(cellAt(row, 'Variant ' + number + ' ' + suffix));
                     if (!value) continue;
                     const numberValue = Number(value);
@@ -357,8 +416,8 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
             }
             if (data.size) {
                 if (data.variants.length) throw new Error('Use either Variant or the numbered variant columns');
-                const { purchasePrice, gstRate } = data;
-                data.variants.push({ name: data.size, price: data.price, purchasePrice, gstRate });
+                const { mrp, purchasePrice, gstRate, stockQty } = data;
+                data.variants.push({ name: data.size, price: data.price, otherPrice: mrp, purchasePrice, gstRate, stockQty });
             }
 
             // Backward compatibility guard:
@@ -508,7 +567,7 @@ export async function processBulkMenuUpload(restaurantId, fileBuffer, options = 
                                     variantsEnabled: variants.length > 0 && (existing?.variantsEnabled ?? true),
                                 }),
                                 ...Object.fromEntries(EXTRA_COLUMNS
-                                    .filter(([, key]) => data[key] !== undefined)
+                                    .filter(([, key]) => data[key] !== undefined && (key !== 'stockQty' || !data.size))
                                     .map(([, key]) => [key, data[key]])),
                                 ...Object.fromEntries(['categoryType', 'subCategory', 'purchasePrice', 'gstRate']
                                     .filter((key) => data[key] !== undefined).map((key) => [key, data[key]])),
@@ -616,7 +675,7 @@ export async function exportBulkMenu(restaurantId, { catalog = false } = {}) {
     }
     if (catalog) {
         for (let number = 1; number <= maxVariants; number++) {
-            for (const [header, suffix] of [['Purchase Price', 'PurchasePrice'], ['GST', 'Gst']]) {
+            for (const [header, suffix] of [['MRP', 'Mrp'], ['Purchase Price', 'PurchasePrice'], ['GST', 'Gst'], ['Quantity', 'Quantity']]) {
                 const column = sheet.getColumn(sheet.columns.length + 1);
                 column.header = 'Variant ' + number + ' ' + header;
                 column.key = 'v' + number + suffix;
@@ -637,8 +696,10 @@ export async function exportBulkMenu(restaurantId, { catalog = false } = {}) {
             row['v' + number + 'Name'] = variant.name;
             row['v' + number + 'Price'] = variant.price;
             if (catalog) {
+                row['v' + number + 'Mrp'] = variant.otherPrice;
                 row['v' + number + 'PurchasePrice'] = variant.purchasePrice;
                 row['v' + number + 'Gst'] = variant.gstRate;
+                row['v' + number + 'Quantity'] = variant.stockQty;
             }
         });
         sheet.addRow(row);

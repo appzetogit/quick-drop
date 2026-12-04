@@ -75,22 +75,35 @@ const main = async () => {
     await check('catalog taxonomy is built in and completed variants survive export and reimport', async () => {
         const workbook = await generateBulkMenuTemplate({ catalog: true });
         const sheet = workbook.worksheets[0];
-        assert.deepEqual(sheet.getRow(1).values.slice(1, 11), [
-            'Category Type', 'Category', 'Sub Category', 'Brand', 'SKU Name', 'Variant',
-            'MRP (₹)', 'Purchase Price (₹)', 'GST (%)', 'Selling Price (₹)',
+        assert.deepEqual(sheet.getRow(1).values.slice(1), [
+            'Category Type', 'Category', 'Subcategory', 'Brand', 'SKU Name', 'Variant',
+            'MRP', 'Purchase Price', 'GST (%)', 'Selling Price', 'Quantity', 'Image URL',
         ]);
         assert.equal(sheet.rowCount, 229);
         assert.deepEqual(sheet.getRow(2).values.slice(1, 4), ['Food', 'Atta, Rice & Flours', 'Wheat Atta']);
         sheet.getCell('F1').value = 'variarant ';
-        sheet.getRow(2).values = ['Food', 'Atta, Rice & Flours', 'Wheat Atta', 'Test Brand', 'Test Atta', '1 kg', 95, 70, 5, 85];
-        sheet.addRow(['Food', 'Atta, Rice & Flours', 'Wheat Atta', 'Test Brand', 'Test Atta', '2 kg', 180, 130, 0, 165]);
-        const result = await processBulkMenuUpload(grocery._id, await workbook.xlsx.writeBuffer());
-        assert.deepEqual([result.success, result.failed], [2, 0], JSON.stringify(result));
+        const image = '/uploads/test-atta.jpg';
+        sheet.getRow(2).values = ['Food', 'Atta, Rice & Flours', 'Wheat Atta', 'Test Brand', 'Test Atta', '1 kg', 95, 70, 5, 85, 12, image];
+        sheet.addRow(['Food', 'Atta, Rice & Flours', 'Wheat Atta', 'Test Brand', 'Test Atta', '2 kg', 180, 130, 0, 165, 0]);
+        sheet.addRow(['Non-Food', 'Atta, Rice & Flours', 'Wheat Atta', '', 'Invalid Taxonomy', '', 10, 5, 0, 8, 2]);
+        const file = await workbook.xlsx.writeBuffer();
+        const reopened = new ExcelJS.Workbook();
+        await reopened.xlsx.load(file);
+        const uploadedSheet = reopened.worksheets[0];
+        assert.equal(reopened.getWorksheet('Category Options').state, 'veryHidden');
+        assert.deepEqual(uploadedSheet.getCell('A1001').dataValidation.formulae, ['QC_Types']);
+        assert.match(uploadedSheet.getCell('B2').dataValidation.formulae[0], /VLOOKUP\(\$A2,QC_CategoryMap/);
+        assert.match(uploadedSheet.getCell('C1001').dataValidation.formulae[0], /\$A1001&"\|"&\$B1001,QC_SubcategoryMap/);
+        assert.equal(uploadedSheet.getCell('K2').dataValidation, undefined);
+        const result = await processBulkMenuUpload(grocery._id, file);
+        assert.deepEqual([result.success, result.failed], [2, 1], JSON.stringify(result));
+        assert.match(result.errors[0].error, /matching Category Type/);
         const saved = await StoreItem.findOne({ restaurantId: grocery._id, name: 'Test Atta' }).lean();
         assert.deepEqual([saved.categoryType, saved.categoryName, saved.subCategory, saved.brand],
             ['Food', 'Atta, Rice & Flours', 'Wheat Atta', 'Test Brand']);
-        const sizes = (doc) => doc.variants.map((v) => [v.name, v.price, v.purchasePrice, v.gstRate]);
-        assert.deepEqual(sizes(saved), [['1 kg', 85, 70, 5], ['2 kg', 165, 130, 0]]);
+        assert.equal(saved.image, image);
+        const sizes = (doc) => doc.variants.map((v) => [v.name, v.price, v.otherPrice, v.purchasePrice, v.gstRate, v.stockQty]);
+        assert.deepEqual(sizes(saved), [['1 kg', 85, 95, 70, 5, 12], ['2 kg', 165, 180, 130, 0, 0]]);
         const exported = await exportBulkMenu(grocery._id, { catalog: true });
         const roundTrip = await processBulkMenuUpload(grocery._id, await exported.xlsx.writeBuffer());
         assert.equal(roundTrip.failed, 0, JSON.stringify(roundTrip));
