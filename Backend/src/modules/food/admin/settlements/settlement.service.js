@@ -80,7 +80,27 @@ export function cycleOf(date = new Date()) {
     return cycleWindow(d.getUTCFullYear(), d.getUTCMonth() + 1, day <= 10 ? 1 : day <= 20 ? 2 : 3);
 }
 
+/** Both endpoints are inclusive calendar dates in India. */
+export function settlementWindow(params) {
+    if (String(params.cycle) !== '0') return cycleWindow(params.year, params.month, params.cycle);
+    const { startDate, endDate } = params;
+    function midnight(value) {
+        if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new ValidationError('Choose both dates');
+        const [year, month, day] = value.split('-').map(Number);
+        if (year < 2020 || year > 2100 || month < 1 || month > 12 || day < 1 || day > daysIn(year, month - 1)) {
+            throw new ValidationError('Choose valid settlement dates');
+        }
+        return istMidnight(year, month - 1, day);
+    }
+    const start = midnight(startDate);
+    const end = new Date(midnight(endDate).getTime() + 86400000 - 1);
+    if (end < start) throw new ValidationError('End date must be on or after start date');
+    const [year, month] = startDate.split('-').map(Number);
+    return { year, month, cycle: 0, key: `custom/${startDate}/${endDate}`, start, end, label: `${startDate} – ${endDate}` };
+}
+
 const settlementNoOf = (w, restaurantId) =>
+    w.cycle === 0 ? `STL-${w.key.split('/').slice(1).join('_')}-${restaurantId}` :
     `STL-${String(w.year).slice(-2)}${String(w.month).padStart(2, '0')}-C${w.cycle}-${String(restaurantId).slice(-5).toUpperCase()}`;
 
 /* ------------------------------------------------------------------ */
@@ -187,8 +207,9 @@ export async function listOfficers() {
 }
 
 /** Unpaid balances of earlier settlements of this restaurant that are not on hold. */
-async function earlierOpen(restaurantId, beforeKey) {
-    const rows = await FoodRestaurantSettlement.find({ restaurantId: oid(restaurantId), cycleKey: { $lt: beforeKey }, carriedTo: '' })
+async function earlierOpen(restaurantId, w) {
+    if (w.cycle === 0) return [];
+    const rows = await FoodRestaurantSettlement.find({ restaurantId: oid(restaurantId), cycle: { $in: [1, 2, 3] }, periodEnd: { $lt: w.start }, carriedTo: '' })
         .select('settlementNo cycleKey label totals carriedIn carriedOut paid onHold')
         .sort({ cycleKey: 1 })
         .lean();
@@ -200,9 +221,10 @@ async function earlierOpen(restaurantId, beforeKey) {
  * One restaurant, one cycle: the bills (locked ones and any not yet locked),
  * the totals, the payments, and what the restaurant can still be paid.
  */
-export async function getCycle({ restaurantId, year, month, cycle } = {}) {
+export async function getCycle(params = {}) {
+    const { restaurantId } = params;
     if (!isId(restaurantId)) throw new ValidationError('Pick a restaurant');
-    const w = cycleWindow(year, month, cycle);
+    const w = settlementWindow(params);
     const restaurant = await FoodRestaurant.findById(restaurantId).select('restaurantName gstNumber city').lean();
     if (!restaurant) throw new ValidationError('Restaurant not found');
     const settlement = await FoodRestaurantSettlement.findOne({ restaurantId: oid(restaurantId), cycleKey: w.key }).lean();
@@ -222,7 +244,7 @@ export async function getCycle({ restaurantId, year, month, cycle } = {}) {
     const carriedOut = round2(settlement?.carriedOut || 0);
     const balance = round2(totals.payable + carriedIn - paid - carriedOut);
     // Earlier unpaid balances join this settlement when it is first paid.
-    const earlier = settlement ? [] : await earlierOpen(restaurantId, w.key);
+    const earlier = settlement ? [] : await earlierOpen(restaurantId, w);
     const willCarry = round2(earlier.filter((e) => !e.onHold).reduce((s, e) => s + e.balance, 0));
 
     const { getRestaurantPayoutPosition } = await import('../../restaurant/services/restaurantFinance.service.js');
@@ -265,8 +287,8 @@ export async function getCycle({ restaurantId, year, month, cycle } = {}) {
 }
 
 /** Every restaurant with bills in a cycle, with its settlement state. */
-export async function cycleOverview({ year, month, cycle } = {}) {
-    const w = cycleWindow(year, month, cycle);
+export async function cycleOverview(params = {}) {
+    const w = settlementWindow(params);
     const bills = await billsInWindow(w);
     const settlements = await FoodRestaurantSettlement.find({ cycleKey: w.key }).lean();
     const byRestaurant = new Map();
@@ -310,13 +332,15 @@ export async function settlementHistory({ restaurantId } = {}) {
     if (!isId(restaurantId)) throw new ValidationError('Pick a restaurant');
     const rows = await FoodRestaurantSettlement.find({ restaurantId: oid(restaurantId) })
         .select('settlementNo cycleKey label year month cycle totals carriedIn carriedOut carriedTo paid onHold payments lockedAt')
-        .sort({ cycleKey: -1 })
+        .sort({ periodStart: -1, periodEnd: -1 })
         .lean();
     return rows.map((s) => {
         const balance = balanceOf(s);
         return {
             settlementNo: s.settlementNo,
             label: s.label,
+            key: s.cycleKey,
+            ...(s.cycle === 0 ? { startDate: s.cycleKey.split('/')[1], endDate: s.cycleKey.split('/')[2] } : {}),
             year: s.year,
             month: s.month,
             cycle: s.cycle,
@@ -371,7 +395,7 @@ async function lockCycle(restaurantId, w, actor) {
             lockedBy: { id: String(actor?.id || ''), name: String(actor?.name || '') },
         });
         // Carry earlier unpaid balances forward into this one.
-        const earlier = (await earlierOpen(restaurantId, w.key)).filter((e) => !e.onHold);
+        const earlier = (await earlierOpen(restaurantId, w)).filter((e) => !e.onHold);
         let carried = 0;
         const from = [];
         for (const e of earlier) {
@@ -409,7 +433,7 @@ const MODE_LABEL = { upi: 'UPI', bank_transfer: 'Bank transfer', cash: 'Cash' };
 export async function recordPayment(body = {}, actor = null) {
     const { restaurantId } = body;
     if (!isId(restaurantId)) throw new ValidationError('Pick a restaurant');
-    const w = cycleWindow(body.year, body.month, body.cycle);
+    const w = settlementWindow(body);
     const amount = round2(body.amount);
     if (!(amount >= 1)) throw new ValidationError('Enter the amount paid (at least ₹1)');
     const mode = PAYMENT_MODES.includes(body.mode) ? body.mode : null;
@@ -443,6 +467,9 @@ export async function recordPayment(body = {}, actor = null) {
 
         // A request the restaurant filed itself is a claim on the same money.
         const pending = await FoodRestaurantWithdrawal.find({ restaurantId: oid(restaurantId), status: 'pending' }).lean();
+        if (w.cycle === 0 && pending.some((p) => p.autoCreated)) {
+            throw new ValidationError('Resolve the pending automatic withdrawal before recording a custom settlement');
+        }
         const manual = pending.filter((p) => !p.autoCreated);
         if (manual.length) {
             throw new ValidationError(`The restaurant has a withdrawal request of ₹${manual[0].amount} waiting. Approve or reject it in Restaurant withdrawals first, so the same money is not paid twice.`);
@@ -450,7 +477,7 @@ export async function recordPayment(body = {}, actor = null) {
 
         // Checked on the figures the screen showed, before anything is locked, so a
         // refused payment leaves the cycle as it was.
-        const preview = await getCycle({ restaurantId, year: w.year, month: w.month, cycle: w.cycle });
+        const preview = await getCycle(body);
         if (preview.balance <= 0.009) throw new ValidationError('Nothing is pending on this settlement');
         if (amount > preview.balance) throw new ValidationError(`₹${amount} is more than the ₹${preview.balance} pending on this settlement`);
         if (amount > preview.wallet.unpaidEarnings + 0.009) {
@@ -512,7 +539,7 @@ export async function recordPayment(body = {}, actor = null) {
 export async function setHold(body = {}, actor = null) {
     const { restaurantId } = body;
     if (!isId(restaurantId)) throw new ValidationError('Pick a restaurant');
-    const w = cycleWindow(body.year, body.month, body.cycle);
+    const w = settlementWindow(body);
     const hold = body.hold === true;
     return withFinanceLock(restaurantWithdrawalLockKey(restaurantId), async () => {
         let s = await FoodRestaurantSettlement.findOne({ restaurantId: oid(restaurantId), cycleKey: w.key });

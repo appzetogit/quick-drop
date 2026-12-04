@@ -158,6 +158,36 @@ await check('overview and history list the settlements', async () => {
     assert.equal(h[1].payments.length, 2);
 });
 
+await check('custom dates validate leap days and include the full final IST day', async () => {
+    const params = { cycle: '0', startDate: '2024-02-29', endDate: '2024-03-01' };
+    const w = stl.settlementWindow(params);
+    assert.equal(w.start.toISOString(), '2024-02-28T18:30:00.000Z');
+    assert.equal(w.end.toISOString(), '2024-03-01T18:29:59.999Z');
+    assert.throws(() => stl.settlementWindow({ ...params, startDate: '2026-02-29' }));
+    assert.throws(() => stl.settlementWindow({ ...params, endDate: '2024-02-28' }));
+});
+
+await check('custom payment excludes locked bills, preserves history and locks its bills across ranges', async () => {
+    const range = { restaurantId: String(rest), cycle: 0, startDate: '2026-11-20', endDate: '2026-11-22' };
+    const old = await FoodRestaurantSettlement.find({}).sort({ _id: 1 }).lean();
+    const preview = await stl.getCycle(range);
+    assert.equal(preview.lines.length, 1);
+    assert.equal(preview.balance, 1000);
+    const payment = { ...range, amount: 100, mode: 'cash', officerId: String(officer), requestId: 'custom-click' };
+    const auto = await FoodRestaurantWithdrawal.create({ restaurantId: rest, amount: 100, status: 'pending', autoCreated: true });
+    await assert.rejects(stl.recordPayment(payment), /automatic withdrawal/);
+    assert.equal((await FoodRestaurantWithdrawal.findById(auto._id)).status, 'pending');
+    await FoodRestaurantWithdrawal.deleteOne({ _id: auto._id });
+    const paid = await stl.recordPayment(payment);
+    assert.equal(paid.balance, 900);
+    assert.equal((await stl.recordPayment(payment)).duplicate, true);
+    assert.equal((await stl.getCycle({ ...range, startDate: '2026-11-22' })).balance, 0);
+    assert.equal((await stl.getCycle({ ...q, cycle: 3 })).balance, 0);
+    const history = await stl.settlementHistory(range);
+    assert.equal(history.find((r) => r.settlementNo === paid.settlementNo).startDate, range.startDate);
+    assert.deepEqual(await FoodRestaurantSettlement.find({ cycle: { $ne: 0 } }).sort({ _id: 1 }).lean(), old);
+});
+
 await mongoose.disconnect();
 await replSet.stop();
 console.log(failures ? `\n${failures} failed` : '\nall checks passed');

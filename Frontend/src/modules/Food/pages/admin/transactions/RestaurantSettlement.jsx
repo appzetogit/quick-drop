@@ -16,6 +16,7 @@ const CYCLES = [
   [1, "1 to 10"],
   [2, "11 to 20"],
   [3, "21 to 30/31"],
+  [0, "Custom"],
 ]
 const MODES = [
   ["upi", "UPI"],
@@ -76,6 +77,10 @@ export default function RestaurantSettlement() {
   const [year, setYear] = useState(initial.year)
   const [month, setMonth] = useState(initial.month)
   const [cycle, setCycle] = useState(initial.cycle)
+  const [startDate, setStartDate] = useState(todayIso)
+  const [endDate, setEndDate] = useState(todayIso)
+  const [loadedKey, setLoadedKey] = useState("")
+  const latestRequest = useRef(0)
   const [data, setData] = useState(null)
   const [overview, setOverview] = useState(null)
   const [history, setHistory] = useState([])
@@ -86,27 +91,37 @@ export default function RestaurantSettlement() {
     settlementAPI.officers().then((r) => setOfficers(r?.data?.data || [])).catch(() => {})
   }, [])
 
-  const params = { year, month, cycle }
+  const params = useMemo(() => cycle === 0 ? { cycle, startDate, endDate } : { year, month, cycle }, [cycle, year, month, startDate, endDate])
+  const selectionKey = JSON.stringify([restaurantId, params])
+  const invalidRange = cycle === 0 && (!startDate || !endDate || startDate > endDate)
   const load = useCallback(async () => {
+    const request = ++latestRequest.current
+    setLoadedKey("")
+    if (invalidRange) { setLoading(false); return }
     setLoading(true)
     try {
       if (restaurantId) {
-        const [c, h] = await Promise.all([settlementAPI.cycle({ restaurantId, year, month, cycle }), settlementAPI.history({ restaurantId })])
+        const [c, h] = await Promise.all([settlementAPI.cycle({ restaurantId, ...params }), settlementAPI.history({ restaurantId })])
+        if (request !== latestRequest.current) return
         setData(c?.data?.data || null)
         setHistory(h?.data?.data || [])
       } else {
-        const o = await settlementAPI.overview({ year, month, cycle })
+        const o = await settlementAPI.overview(params)
+        if (request !== latestRequest.current) return
         setOverview(o?.data?.data || null)
         setData(null)
       }
+      setLoadedKey(selectionKey)
     } catch (err) {
+      if (request !== latestRequest.current) return
       toast.error(errText(err, "Could not load the settlement"))
     } finally {
-      setLoading(false)
+      if (request === latestRequest.current) setLoading(false)
     }
-  }, [restaurantId, year, month, cycle])
+  }, [restaurantId, params, selectionKey, invalidRange])
   useEffect(() => {
     load()
+    return () => { latestRequest.current += 1 }
   }, [load])
 
   const years = useMemo(() => {
@@ -129,7 +144,7 @@ export default function RestaurantSettlement() {
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Restaurant settlement</h1>
             <p className="mt-1 max-w-3xl text-sm text-slate-600">
-              Every restaurant is settled per 10-day cycle. Bill total = Basic + Packing + GST on the bill; Restaurant payable = Bill total − Commission. Clear Payment locks the cycle's bills under one Settlement ID, so no bill is paid twice.
+              Choose a standard cycle or a custom order date range. Clear Payment locks the selected bills under one settlement ID.
             </p>
           </div>
           <button type="button" onClick={load} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700">
@@ -148,6 +163,10 @@ export default function RestaurantSettlement() {
                 ))}
               </select>
             </Field>
+            {cycle === 0 ? <>
+              <Field label="From"><input type="date" className={input} value={startDate} onChange={(e) => setStartDate(e.target.value)} /></Field>
+              <Field label="Through"><input type="date" className={input} min={startDate} value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Field>
+            </> : <>
             <Field label="Month">
               <select value={month} onChange={(e) => setMonth(Number(e.target.value))} className={input}>
                 {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
@@ -158,6 +177,7 @@ export default function RestaurantSettlement() {
                 {years.map((y) => <option key={y} value={y}>{y}</option>)}
               </select>
             </Field>
+            </>}
             <Field label="Payment cycle">
               <div role="group" aria-label="Payment cycle" className="flex h-10 gap-1 rounded-lg bg-slate-100 p-1">
                 {CYCLES.map(([c, label]) => (
@@ -176,19 +196,23 @@ export default function RestaurantSettlement() {
           </div>
         </section>
 
-        {loading && !data && !overview && (
+        {invalidRange && <p>Select both dates with the end on or after the start.</p>}
+        {loading && (
           <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading</p>
         )}
 
-        {!restaurantId && overview && <Overview overview={overview} onOpen={(rid) => open(rid)} />}
+        {loadedKey === selectionKey && !restaurantId && overview && <Overview overview={overview} onOpen={(rid) => open(rid)} />}
 
-        {restaurantId && data && (
+        {loadedKey === selectionKey && restaurantId && data && (
           <>
             <button type="button" onClick={() => setRestaurantId("")} className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900">
               <ArrowLeft className="h-4 w-4" /> All restaurants
             </button>
             <CycleView data={data} restaurantName={restaurantName} officers={officers} params={params} restaurantId={restaurantId} onChanged={load} />
-            <History rows={history} current={data.cycle.key} onOpen={(h) => open(restaurantId, h.year, h.month, h.cycle)} />
+            <History rows={history} current={data.cycle.key} onOpen={(h) => {
+              if (h.cycle === 0) { setStartDate(h.startDate); setEndDate(h.endDate) }
+              open(restaurantId, h.year, h.month, h.cycle)
+            }} />
           </>
         )}
       </div>
@@ -380,7 +404,9 @@ function Notices({ data }) {
   const held = data.earlierOpen.filter((e) => e.onHold)
   if (held.length) items.push(["red", `On hold and not brought forward: ${held.map((e) => `${e.settlementNo} (${rs(e.balance)})`).join(", ")}.`])
   if (manual.length) items.push(["red", `The restaurant asked to withdraw ${rs(manual[0].amount)} and the request is waiting. Approve or reject it in Restaurant Withdraws first, so the same money is not paid twice.`])
-  if (auto.length) items.push(["sky", `An automatic withdrawal request of ${rs(auto[0].amount)} is waiting. Clearing payment here closes it, so the restaurant is paid once.`])
+  if (auto.length) items.push(["sky", data.cycle.cycle === 0
+    ? "Resolve the pending automatic withdrawal in Restaurant withdrawals before recording a custom payment."
+    : `An automatic withdrawal request of ${rs(auto[0].amount)} is waiting. Clearing payment here closes it, so the restaurant is paid once.`])
   if (data.balance > 0 && data.wallet.unpaidEarnings < data.balance - 0.01) {
     items.push(["amber", `The restaurant's unpaid earnings are ${rs(Math.max(0, data.wallet.unpaidEarnings))}: part of this was already paid through withdrawals. Payments here are limited to that.`])
   }
@@ -420,7 +446,7 @@ function PaymentPanel({ data, officers, params, restaurantId, restaurantName, on
 
   const onHold = data.settlement?.onHold
   const carried = Boolean(data.settlement?.carriedTo)
-  const blocked = onHold || carried || data.balance <= 0 || data.wallet.pendingRequests.some((r) => !r.automatic)
+  const blocked = onHold || carried || data.balance <= 0 || data.wallet.pendingRequests.some((r) => !r.automatic || params.cycle === 0)
   const amt = Number(amount)
   const valid = officerId && amt >= 1 && amt <= data.balance + 0.001 && (mode === "cash" || utr.trim().length >= 4) && paidOn
 
@@ -573,7 +599,7 @@ function History({ rows, current, onOpen }) {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.map((h) => (
-              <tr key={h.settlementNo} onClick={() => onOpen(h)} className={`cursor-pointer hover:bg-slate-50 ${`${h.year}-${String(h.month).padStart(2, "0")}-${h.cycle}` === current ? "bg-slate-50" : ""}`}>
+              <tr key={h.settlementNo} onClick={() => onOpen(h)} className={`cursor-pointer hover:bg-slate-50 ${h.key === current ? "bg-slate-50" : ""}`}>
                 <td className="px-4 py-2.5 font-mono text-xs text-slate-800"><button type="button" className="hover:underline">{h.settlementNo}</button></td>
                 <td className="px-4 py-2.5 text-slate-700">{h.label}</td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{h.orders}</td>
