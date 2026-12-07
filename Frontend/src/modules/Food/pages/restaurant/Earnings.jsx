@@ -229,7 +229,7 @@ export default function Earnings() {
             </section>
 
             <p className="px-1 text-xs text-gray-500">
-              Orders still being prepared or on the way show up once delivered. Payouts and withdrawals are on the Payouts page.
+              Orders still being prepared or on the way show up once delivered. Payouts are on the Payouts page.
             </p>
           </>
         ) : null}

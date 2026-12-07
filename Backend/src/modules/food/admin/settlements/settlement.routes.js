@@ -14,6 +14,8 @@ import * as settlements from './settlement.service.js';
  *   GET  /history?restaurantId=           earlier settlements and payments
  *   POST /pay                             Clear Payment (locks the cycle's bills)
  *   POST /hold                            { hold: true|false, note }
+ *   GET  /due?endDate=                    restaurants owed money (Due for payment)
+ *   POST /pay-due                         Approve: pay one restaurant's due amount
  */
 export function settlementRouter() {
   const router = express.Router();
@@ -33,6 +35,8 @@ export function settlementRouter() {
   router.get('/cycle', handle((req) => settlements.getCycle(req.query || {})));
   router.get('/history', handle((req) => settlements.settlementHistory(req.query || {})));
   router.post('/pay', requireFinancePermission('WITHDRAWAL_DECIDE'), handle((req) => settlements.recordPayment(req.body || {}, actorOf(req)), 'Payment recorded'));
+  router.get('/due', handle((req) => settlements.dueList(req.query || {})));
+  router.post('/pay-due', requireFinancePermission('WITHDRAWAL_DECIDE'), handle((req) => settlements.payDue(req.body || {}, actorOf(req)), 'Payment recorded'));
   router.post('/hold', requireFinancePermission('WITHDRAWAL_DECIDE'), handle((req) => settlements.setHold(req.body || {}, actorOf(req)), 'Saved'));
   return router;
 }

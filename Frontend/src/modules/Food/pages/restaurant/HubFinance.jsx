@@ -762,8 +762,13 @@ export default function HubFinance() {
           <div className="flex items-center gap-1.5 ml-2">
             <button
               className="p-2 hover:bg-gray-100 rounded-xl transition-colors text-gray-700"
-              onClick={() => navigate("/restaurant/withdrawal-history")}
-              title="Withdrawal History"
+              onClick={() => {
+                if (financeData?.payoutSummary) {
+                  setActiveTab("payouts")
+                  setTimeout(() => document.getElementById("payments-received")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50)
+                } else navigate("/restaurant/withdrawal-history")
+              }}
+              title={financeData?.payoutSummary ? "Payments received" : "Withdrawal History"}
             >
               <Wallet className="w-5 h-5" />
             </button>
@@ -837,6 +842,61 @@ export default function HubFinance() {
               )
             })()}
 
+            {/* Restaurants are paid by Quick Drop (admin settlement): no withdrawal
+                requests. The server says so with payoutSummary; quick-commerce
+                stores do not send it and keep the withdraw flow below. */}
+            {financeData?.payoutSummary && (() => {
+              const ps = financeData.payoutSummary
+              const payments = Array.isArray(financeData.paymentsReceived) ? financeData.paymentsReceived : []
+              return (
+                <>
+                  <div>
+                    <h2 className="text-base font-bold text-gray-900 mb-3">Your payments</h2>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      {[
+                        ["Total payable", ps.totalPayable, "text-gray-900", "All your earnings from delivered orders"],
+                        ["Paid", ps.paid, "text-emerald-700", "Paid to you by Quick Drop"],
+                        ["Outstanding", ps.outstanding, ps.outstanding > 0 ? "text-amber-700" : "text-gray-900", "Due to you; paid at each settlement"],
+                      ].map(([label, value, cls, hint]) => (
+                        <div key={label} className="bg-white rounded-lg p-4">
+                          <p className="text-xs text-gray-500">{label}</p>
+                          <p className={`mt-1 text-2xl font-bold ${cls}`}>{loading ? "…" : formatCurrency(value || 0)}</p>
+                          <p className="mt-1 text-xs text-gray-500">{hint}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-xs text-gray-500">
+                      This cycle so far: {formatCurrency(financeData?.currentCycle?.totalEarnings || 0)} from {financeData?.currentCycle?.totalOrders || 0} {financeData?.currentCycle?.totalOrders === 1 ? "order" : "orders"}. No request needed: Quick Drop pays you directly.
+                    </p>
+                  </div>
+                  <div id="payments-received" className="scroll-mt-20">
+                    <h2 className="text-base font-bold text-gray-900 mb-3">Payments received</h2>
+                    <div className="bg-white rounded-lg p-4">
+                      {payments.length === 0 ? (
+                        <div className="py-6 text-center text-sm text-gray-500">No payments yet.</div>
+                      ) : (
+                        <div className="divide-y divide-gray-100">
+                          {payments.map((p) => (
+                            <div key={p.id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-gray-900">{formatCurrency(p.amount || 0)}</p>
+                                <p className="text-xs text-gray-500 mt-0.5">
+                                  {formatDateTime(p.paidOn)}{p.period ? ` · for ${p.period}` : ""}
+                                </p>
+                                {p.reference ? <p className="text-xs text-gray-500 mt-0.5 font-mono break-all">Ref {p.reference}</p> : null}
+                              </div>
+                              <span className="shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">Paid</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )
+            })()}
+
+            {!financeData?.payoutSummary && <>
             {/* Current cycle */}
             <div>
               <h2 className="text-base font-bold text-gray-900 mb-3">Current cycle</h2>
@@ -921,6 +981,7 @@ export default function HubFinance() {
                 )}
               </div>
             </div>
+            </>}
 
             {/* Past cycles */}
             <div>

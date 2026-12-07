@@ -35,6 +35,7 @@ router.put('/', async (req, res) => {
 router.post('/run', async (req, res) => {
     try {
         const s = await runAutoWithdrawals({ force: true });
+        if (s.retired) return sendError(res, 400, 'Automatic withdrawals are off. Pay restaurants from Restaurant settlement > Due for payment.');
         return sendResponse(res, 200, `Filed ${s.created.length} automatic withdrawal(s) for ${s.cycleLabel}`, s);
     } catch (err) {
         return sendError(res, 500, 'Could not run the payout cycle.');

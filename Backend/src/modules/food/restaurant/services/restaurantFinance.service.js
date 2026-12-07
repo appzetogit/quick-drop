@@ -245,7 +245,26 @@ export async function getRestaurantFinance(restaurantId, query = {}) {
         earned: lifetimeEarnings,
         approved: totalApprovedWithdrawals,
         available: availableBalance,
+        unpaid: unpaidBalance,
     } = await getRestaurantPayoutPosition(rid);
+    // Every payment Quick Drop made: settlement payments and older approved
+    // withdrawals are both recorded as approved withdrawals.
+    const paymentsReceived = (await FoodRestaurantWithdrawal.find({ restaurantId: rid, status: 'approved' })
+        .select('amount processedAt createdAt transactionId paymentMethod adminNote autoCycleLabel')
+        .sort({ processedAt: -1, createdAt: -1 })
+        .limit(50)
+        .lean()).map((w) => {
+            const fromSettlement = /^Settlement (\S+)(?: \(([^)]*)\))?/.exec(String(w.adminNote || ''));
+            return {
+                id: String(w._id),
+                amount: w.amount,
+                paidOn: w.processedAt || w.createdAt,
+                reference: w.transactionId || '',
+                mode: w.paymentMethod || '',
+                settlementNo: fromSettlement?.[1] || '',
+                period: fromSettlement?.[2] || w.autoCycleLabel || '',
+            };
+        });
     const withdrawalSettings = await getRestaurantWithdrawalSettings();
     const minimumWithdrawalAmount = Number(withdrawalSettings?.minimumWithdrawalAmount) || 0;
 
@@ -386,6 +405,15 @@ export async function getRestaurantFinance(restaurantId, query = {}) {
         // seller was shown a zero balance they could not withdraw.
         wallet: currentCycle,
         currentCycle,
+        // Total / Paid / Outstanding for the restaurant dashboard. Withdrawal
+        // requests are off for restaurants: the admin settles what is owed.
+        payoutSummary: {
+            totalPayable: lifetimeEarnings,
+            paid: totalApprovedWithdrawals,
+            outstanding: Math.max(0, Math.round((Number(unpaidBalance) || 0) * 100) / 100),
+            withdrawalsEnabled: false,
+        },
+        paymentsReceived,
         invoiceSummary,
         pastCycles: pastCyclesResult,
         commission

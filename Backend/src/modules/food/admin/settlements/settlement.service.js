@@ -196,6 +196,37 @@ const describePayment = (p) => ({
     recordedAt: p.recordedAt,
 });
 
+/**
+ * Approved automatic withdrawals of a 10-day cycle that no settlement records:
+ * payouts approved in Restaurant withdrawals before settlements were the only
+ * way to pay. The money is paid (the restaurant's balance already counts it),
+ * so the cycle shows it as paid instead of still pending.
+ * restaurantId -> { amount, list }
+ */
+async function paidOutsideSettlements(restaurantIds, w) {
+    const out = new Map();
+    if (w.cycle === 0 || !restaurantIds.length) return out;
+    const key = `${w.year}-${String(w.month).padStart(2, '0')}-${String(w.firstDay).padStart(2, '0')}`;
+    const rows = await FoodRestaurantWithdrawal.find({
+        restaurantId: { $in: restaurantIds.map(oid) },
+        status: 'approved',
+        autoCreated: true,
+        autoCycleKey: key,
+    }).select('restaurantId amount processedAt transactionId').lean();
+    if (!rows.length) return out;
+    const linked = new Set((await FoodRestaurantSettlement.find({ 'payments.withdrawalId': { $in: rows.map((r) => r._id) } })
+        .select('payments.withdrawalId').lean()).flatMap((x) => (x.payments || []).map((p) => String(p.withdrawalId))));
+    for (const r of rows) {
+        if (linked.has(String(r._id))) continue;
+        const rid = String(r.restaurantId);
+        const entry = out.get(rid) || { amount: 0, list: [] };
+        entry.amount = round2(entry.amount + (Number(r.amount) || 0));
+        entry.list.push({ amount: r.amount, approvedOn: r.processedAt, reference: r.transactionId || '' });
+        out.set(rid, entry);
+    }
+    return out;
+}
+
 /* ------------------------------------------------------------------ */
 /* Reads                                                               */
 /* ------------------------------------------------------------------ */
@@ -253,7 +284,8 @@ export async function getCycle(params = {}) {
     const paid = round2(settlement?.paid || 0);
     const carriedIn = round2(settlement?.carriedIn || 0);
     const carriedOut = round2(settlement?.carriedOut || 0);
-    const balance = round2(totals.payable + carriedIn - paid - carriedOut);
+    const outside = (await paidOutsideSettlements([restaurantId], w)).get(String(restaurantId)) || { amount: 0, list: [] };
+    const balance = round2(totals.payable + carriedIn - paid - carriedOut - outside.amount);
     // Earlier unpaid balances join this settlement when it is first paid.
     const earlier = settlement ? [] : await earlierOpen(restaurantId, w);
     const willCarry = round2(earlier.filter((e) => !e.onHold).reduce((s, e) => s + e.balance, 0));
@@ -288,8 +320,12 @@ export async function getCycle(params = {}) {
         earlierOpen: earlier,
         carriedOut,
         paid,
+        paidOutside: outside.amount,
+        paidOutsideList: outside.list,
         balance: settlement ? balance : round2(balance + willCarry),
-        status: statusOf(settlement, settlement ? balance : round2(balance + willCarry)),
+        status: !settlement && outside.amount > 0 && round2(balance + willCarry) <= 0.009
+            ? 'paid'
+            : statusOf(settlement, settlement ? balance : round2(balance + willCarry)),
         payments: (settlement?.payments || []).map(describePayment).sort((a, b) => new Date(b.recordedAt) - new Date(a.recordedAt)),
         wallet: {
             unpaidEarnings: position.unpaid,
@@ -312,11 +348,13 @@ export async function cycleOverview(params = {}) {
         if (!inHere && !lockedAnywhere.has(String(b.orderId))) entry.lines.push(b);
         byRestaurant.set(b.restaurantId, entry);
     }
+    const outsideAll = await paidOutsideSettlements([...byRestaurant.keys()], w);
     const names = new Map((await FoodRestaurant.find({ _id: { $in: [...byRestaurant.keys()].map(oid) } }).select('restaurantName').lean())
         .map((r) => [String(r._id), r.restaurantName || '']));
     const rows = [...byRestaurant.entries()].map(([rid, { settlement: s, lines }]) => {
         const t = totalsOf([...(s?.lines || []), ...lines]);
-        const balance = round2(t.payable + (s?.carriedIn || 0) - (s?.paid || 0) - (s?.carriedOut || 0));
+        const outside = outsideAll.get(rid)?.amount || 0;
+        const balance = round2(t.payable + (s?.carriedIn || 0) - (s?.paid || 0) - (s?.carriedOut || 0) - outside);
         return {
             restaurantId: rid,
             restaurantName: names.get(rid) || s?.restaurantName || '',
@@ -326,9 +364,9 @@ export async function cycleOverview(params = {}) {
             commission: t.commission,
             payable: t.payable,
             carriedIn: round2(s?.carriedIn || 0),
-            paid: round2(s?.paid || 0),
+            paid: round2((s?.paid || 0) + outside),
             balance,
-            status: statusOf(s, balance),
+            status: !s && outside > 0 && balance <= 0.009 ? 'paid' : statusOf(s, balance),
         };
     }).sort((a, b) => b.balance - a.balance || a.restaurantName.localeCompare(b.restaurantName));
     const sum = (k) => round2(rows.reduce((x, r) => x + r[k], 0));
@@ -479,9 +517,6 @@ export async function recordPayment(body = {}, actor = null) {
 
         // A request the restaurant filed itself is a claim on the same money.
         const pending = await FoodRestaurantWithdrawal.find({ restaurantId: oid(restaurantId), status: 'pending' }).lean();
-        if (w.cycle === 0 && pending.some((p) => p.autoCreated)) {
-            throw new ValidationError('Resolve the pending automatic withdrawal before recording a custom settlement');
-        }
         const manual = pending.filter((p) => !p.autoCreated);
         if (manual.length) {
             throw new ValidationError(`The restaurant has a withdrawal request of ₹${manual[0].amount} waiting. Approve or reject it in Restaurant withdrawals first, so the same money is not paid twice.`);
@@ -493,7 +528,7 @@ export async function recordPayment(body = {}, actor = null) {
         if (preview.balance <= 0.009) throw new ValidationError('Nothing is pending on this settlement');
         if (amount > preview.balance) throw new ValidationError(`₹${amount} is more than the ₹${preview.balance} pending on this settlement`);
         if (amount > preview.wallet.unpaidEarnings + 0.009) {
-            throw new ValidationError(`The restaurant's unpaid earnings are ₹${round2(Math.max(0, preview.wallet.unpaidEarnings))}: the rest was already paid through withdrawals. Pay at most that.`);
+            throw new ValidationError(`Only ₹${round2(Math.max(0, preview.wallet.unpaidEarnings))} of this restaurant's earnings is unpaid; the rest has already been paid (see Payments received). Pay at most that.`);
         }
 
         const s = await lockCycle(restaurantId, w, actor);
@@ -563,4 +598,129 @@ export async function setHold(body = {}, actor = null) {
         await s.save();
         return { settlementNo: s.settlementNo, onHold: s.onHold };
     });
+}
+
+/* ------------------------------------------------------------------ */
+/* Due for payment                                                      */
+/* ------------------------------------------------------------------ */
+
+const todayIst = () => new Date(Date.now() + IST_MS).toISOString().slice(0, 10);
+const istDate = (d) => new Date(new Date(d).getTime() + IST_MS).toISOString().slice(0, 10);
+
+/** Window params of an open settlement, to pay it through recordPayment. */
+function paramsOfSettlement(s) {
+    if (s.cycle === 0) {
+        const [, startDate, endDate] = String(s.cycleKey).split('/');
+        return { cycle: '0', startDate, endDate };
+    }
+    return { year: s.year, month: s.month, cycle: s.cycle };
+}
+
+/**
+ * What one restaurant is owed up to a date: its delivered orders not yet in
+ * any settlement, and settlements with a balance left. The restaurant's own
+ * ledger (earned - paid) caps it, so money paid any way is never asked twice.
+ */
+async function dueOf(restaurantId, endDate) {
+    const end = settlementWindow({ cycle: '0', startDate: endDate, endDate }).end;
+    const bills = await billsInWindow({ start: new Date(Date.UTC(2020, 0, 1)), end }, restaurantId);
+    const locked = await lockedOrderIds(bills.map((b) => b.orderId));
+    // A cycle already paid by an approved automatic withdrawal is not due again.
+    const paidCycles = new Set();
+    const cycleKeyOf = (d) => {
+        const c = cycleOf(d);
+        return `${c.year}-${String(c.month).padStart(2, '0')}-${String(c.firstDay).padStart(2, '0')}`;
+    };
+    const keys = [...new Set(bills.filter((b) => !locked.has(String(b.orderId))).map((b) => cycleKeyOf(b.orderDate)))];
+    for (const key of keys) {
+        const [y, m, d] = key.split('-').map(Number);
+        const w = cycleWindow(y, m, d === 1 ? 1 : d === 11 ? 2 : 3);
+        if ((await paidOutsideSettlements([restaurantId], w)).has(String(restaurantId))) paidCycles.add(key);
+    }
+    const unsettled = bills.filter((b) => !locked.has(String(b.orderId)) && !paidCycles.has(cycleKeyOf(b.orderDate)));
+    const open = (await FoodRestaurantSettlement.find({ restaurantId: oid(restaurantId), carriedTo: '' })
+        .select('settlementNo cycleKey label year month cycle totals carriedIn carriedOut paid onHold periodStart')
+        .sort({ periodStart: 1 })
+        .lean())
+        .map((x) => ({ ...x, balance: balanceOf(x) }))
+        .filter((x) => x.balance > 0.009);
+    return { unsettled, open };
+}
+
+/** Every restaurant Quick Drop still owes money to, with what is due and from when. */
+export async function dueList({ endDate } = {}) {
+    const end = endDate || todayIst();
+    settlementWindow({ cycle: '0', startDate: end, endDate: end });
+    const earned = await FoodTransaction.aggregate([
+        { $match: { status: { $in: PAID_STATUSES }, 'settlement.isRestaurantSettled': { $ne: true } } },
+        { $group: { _id: '$restaurantId', earned: { $sum: '$amounts.restaurantShare' } } },
+    ]);
+    const status = { $toLower: { $trim: { input: '$status' } } };
+    const paidAgg = await FoodRestaurantWithdrawal.aggregate([
+        { $match: { restaurantId: { $in: earned.map((e) => e._id) } } },
+        { $group: {
+            _id: '$restaurantId',
+            paid: { $sum: { $cond: [{ $eq: [status, 'approved'] }, '$amount', 0] } },
+            lastPaidOn: { $max: { $cond: [{ $eq: [status, 'approved'] }, '$processedAt', null] } },
+        } },
+    ]);
+    const paidBy = new Map(paidAgg.map((p) => [String(p._id), p]));
+    const all = earned
+        .map((e) => {
+            const p = paidBy.get(String(e._id));
+            return { restaurantId: String(e._id), earned: round2(e.earned), paid: round2(p?.paid || 0), lastPaidOn: p?.lastPaidOn || null };
+        })
+        .map((r) => ({ ...r, outstanding: round2(r.earned - r.paid) }));
+    const owed = all.filter((r) => r.outstanding >= 1);
+    // Paid more than earned: a payment recorded twice, or a refund taken back from earnings.
+    const overpaidRows = all.filter((r) => r.outstanding <= -1);
+    const names = new Map((await FoodRestaurant.find({ _id: { $in: all.map((r) => oid(r.restaurantId)) } }).select('restaurantName').lean())
+        .map((r) => [String(r._id), r.restaurantName || '']));
+
+    const rows = [];
+    for (const r of owed) {
+        const { unsettled, open } = await dueOf(r.restaurantId, end);
+        const unsettledPayable = round2(unsettled.reduce((x, b) => x + (Number(b.payable) || 0), 0));
+        const openBalance = round2(open.filter((o) => !o.onHold).reduce((x, o) => x + o.balance, 0));
+        rows.push({
+            ...r,
+            restaurantName: names.get(r.restaurantId) || '',
+            unsettled: unsettled.length
+                ? { orders: unsettled.length, payable: unsettledPayable, from: istDate(unsettled[0].orderDate), to: end }
+                : null,
+            openSettlements: open.map((o) => ({ settlementNo: o.settlementNo, label: o.label, balance: o.balance, onHold: o.onHold, ...paramsOfSettlement(o) })),
+            // What one Approve pays: the oldest open settlement first, else the unsettled orders.
+            suggested: round2(Math.max(0, Math.min(r.outstanding, open.find((o) => !o.onHold)?.balance ?? unsettledPayable))),
+            payingNow: open.find((o) => !o.onHold) ? { settlementNo: open.find((o) => !o.onHold).settlementNo, label: open.find((o) => !o.onHold).label }
+                : unsettled.length ? { label: `${istDate(unsettled[0].orderDate)} – ${end}` } : null,
+            openBalance,
+        });
+    }
+    rows.sort((a, b) => b.outstanding - a.outstanding);
+    return {
+        endDate: end,
+        rows,
+        overpaid: overpaidRows.map((r) => ({ ...r, restaurantName: names.get(r.restaurantId) || '', overpaidBy: round2(-r.outstanding) })),
+        totals: {
+            restaurants: rows.length,
+            outstanding: round2(rows.reduce((x, r) => x + r.outstanding, 0)),
+        },
+    };
+}
+
+/**
+ * Approve one restaurant's due payment: pays its oldest open settlement, or
+ * settles its orders not yet in any settlement (from the first one up to
+ * endDate, today by default) under a new settlement. Same checks as a payment
+ * from the settlement screen.
+ */
+export async function payDue(body = {}, actor = null) {
+    const { restaurantId } = body;
+    if (!isId(restaurantId)) throw new ValidationError('Pick a restaurant');
+    const endDate = body.endDate || todayIst();
+    const { unsettled, open } = await dueOf(restaurantId, endDate);
+    const target = open.find((o) => !o.onHold);
+    if (target) return recordPayment({ ...body, ...paramsOfSettlement(target) }, actor);
+    if (!unsettled.length) throw new ValidationError('Nothing is due for this restaurant up to that date');
+    return recordPayment({ ...body, cycle: '0', startDate: istDate(unsettled[0].orderDate), endDate }, actor);
 }
