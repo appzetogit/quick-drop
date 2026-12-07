@@ -360,6 +360,7 @@ function MenuItemDetailsPage() {
       : null
     if (!matchedCategory) fail("category", "Pick an approved category")
     else if (
+      !isQcStore &&
       matchedCategory.foodTypeScope &&
       matchedCategory.foodTypeScope !== "Both" &&
       matchedCategory.foodTypeScope !== foodType
@@ -1251,9 +1252,9 @@ function MenuItemDetailsPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-lg sm:text-xl font-bold text-gray-900">
-                  {isNewItem ? "Add New Dish" : "Item Details"}
+                  {isNewItem ? (isQcStore ? "Add New Product" : "Add New Dish") : "Item Details"}
                 </h1>
-                <span
+                {!isQcStore && <span
                   className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
                     foodType === "Veg"
                       ? "bg-green-50 text-green-700 border border-green-200"
@@ -1261,7 +1262,7 @@ function MenuItemDetailsPage() {
                   }`}
                 >
                   {foodType}
-                </span>
+                </span>}
                 {isInStock ? (
                   <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                     In Stock
@@ -1442,7 +1443,7 @@ function MenuItemDetailsPage() {
                         className="w-full py-3 px-4 bg-gray-900 hover:bg-gray-800 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors shadow-sm"
                       >
                         <Plus className="w-4 h-4" />
-                        <span>{images.length > 0 ? "Change Dish Photo" : "Upload Dish Photo"}</span>
+                        <span>{images.length > 0 ? (isQcStore ? "Change Photo" : "Change Dish Photo") : (isQcStore ? "Upload Product Photo" : "Upload Dish Photo")}</span>
                       </button>
                     </div>
                   </div>
@@ -1452,10 +1453,10 @@ function MenuItemDetailsPage() {
                 <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-4">
                   <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
                     <Sliders className="w-4 h-4 text-gray-600" />
-                    <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wide">Food Type & Status</h2>
+                    <h2 className="text-sm font-bold text-gray-900 uppercase tracking-wide">{isQcStore ? "Status" : "Food Type & Status"}</h2>
                   </div>
 
-                  <div>
+                  {!isQcStore && <div>
                     <label className="block text-xs font-semibold text-gray-700 mb-2">Dietary Classification</label>
                     <div className="grid grid-cols-2 gap-3">
                       <button
@@ -1486,9 +1487,9 @@ function MenuItemDetailsPage() {
                         {foodType === "Non-Veg" && <Check className="w-4 h-4 ml-1 text-red-600" />}
                       </button>
                     </div>
-                  </div>
+                  </div>}
 
-                  <div className="pt-2 border-t border-gray-100 space-y-3">
+                  <div className={`${isQcStore ? "" : "pt-2 border-t border-gray-100 "}space-y-3`}>
                     <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 border border-gray-100">
                       <div>
                         <p className="text-sm font-semibold text-gray-900">In Stock</p>
@@ -1501,7 +1502,7 @@ function MenuItemDetailsPage() {
                       />
                     </div>
 
-                    <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 border border-gray-100">
+                    {!isQcStore && <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 border border-gray-100">
                       <div>
                         <p className="text-sm font-semibold text-gray-900">Chef Recommendation</p>
                         <p className="text-xs text-gray-500">Highlight this item in the "Recommended" section</p>
@@ -1518,7 +1519,7 @@ function MenuItemDetailsPage() {
                       >
                         <ThumbsUp className="w-4 h-4" />
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 </div>
 
@@ -1534,7 +1535,7 @@ function MenuItemDetailsPage() {
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <div className="flex items-center gap-1.5 mb-1">
-                            <span
+                            {!isQcStore && <span
                               className={`w-3 h-3 border flex items-center justify-center ${
                                 foodType === "Veg" ? "border-green-600" : "border-red-600"
                               }`}
@@ -1544,7 +1545,7 @@ function MenuItemDetailsPage() {
                                   foodType === "Veg" ? "bg-green-600" : "bg-red-600"
                                 }`}
                               />
-                            </span>
+                            </span>}
                             {isRecommended && (
                               <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
                                 Recommended
