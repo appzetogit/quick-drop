@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import { AlertTriangle, ArrowLeft, Download, Loader2, Lock, PauseCircle, PlayCircle, RefreshCw } from "lucide-react"
+import { AlertTriangle, ArrowLeft, CheckCircle2, Download, Loader2, Lock, PauseCircle, PlayCircle, RefreshCw } from "lucide-react"
 import { settlementAPI } from "@food/api"
 import { downloadSettlementPdf } from "./settlementPdf"
 
@@ -85,6 +85,8 @@ export default function RestaurantSettlement() {
   const [overview, setOverview] = useState(null)
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(false)
+  // "due": who is owed money now (Approve = pay, dated today). "period": one cycle or date range.
+  const [view, setView] = useState("due")
 
   useEffect(() => {
     settlementAPI.restaurants().then((r) => setRestaurants(r?.data?.data || [])).catch(() => toast.error("Could not load restaurants"))
@@ -151,13 +153,53 @@ export default function RestaurantSettlement() {
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Restaurant settlement</h1>
             <p className="mt-1 max-w-3xl text-sm text-slate-600">
-              Choose a standard cycle or a custom order date range. Clear Payment locks the selected bills under one settlement ID.
+              Restaurants no longer request withdrawals. Pay what each one is owed from Due for payment, or settle any cycle or date range from By period.
             </p>
           </div>
-          <button type="button" onClick={load} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700">
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
-          </button>
+          {view === "period" && (
+            <button type="button" onClick={load} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700">
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
+            </button>
+          )}
         </div>
+
+        <div role="tablist" aria-label="Settlement view" className="flex gap-6 border-b border-slate-200">
+          {[["due", "Due for payment"], ["period", "By period"]].map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={view === k}
+              onClick={() => setView(k)}
+              className={`-mb-px border-b-2 pb-2.5 text-sm font-semibold ${view === k ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {view === "due" && (
+          <DuePanel
+            officers={officers}
+            onOpen={(row) => {
+              const o = row.openSettlements.find((x) => !x.onHold)
+              if (o && String(o.cycle) !== "0") {
+                setYear(Number(o.year))
+                setMonth(Number(o.month))
+                setCycle(Number(o.cycle))
+              } else {
+                setStartDate(o ? o.startDate : row.unsettled?.from || todayIso())
+                setEndDate(o ? o.endDate : row.unsettled?.to || todayIso())
+                setCycle(0)
+              }
+              setRestaurantId(row.restaurantId)
+              setView("period")
+              window.scrollTo({ top: 0, behavior: "smooth" })
+            }}
+          />
+        )}
+
+        {view === "period" && <>
 
         {/* 1. Selection */}
         <section className="rounded-xl border border-slate-200 bg-white p-4">
@@ -228,8 +270,174 @@ export default function RestaurantSettlement() {
             <History rows={history} current={data.cycle.key} onOpen={openHistory} />
           </>
         )}
+        </>}
       </div>
     </div>
+  )
+}
+
+/* Due for payment: every restaurant owed money, with Approve to record the payment (dated today). */
+function DuePanel({ officers, onOpen }) {
+  const [endDate, setEndDate] = useState(todayIso())
+  const [due, setDue] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [paying, setPaying] = useState("")
+  const latest = useRef(0)
+
+  const load = useCallback(async () => {
+    const request = ++latest.current
+    setLoading(true)
+    try {
+      const res = await settlementAPI.due({ endDate })
+      if (request === latest.current) setDue(res?.data?.data || null)
+    } catch (err) {
+      if (request === latest.current) toast.error(errText(err, "Could not load what is due"))
+    } finally {
+      if (request === latest.current) setLoading(false)
+    }
+  }, [endDate])
+  useEffect(() => { load() }, [load])
+
+  const t = due?.totals
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+        <Field label="Orders delivered up to">
+          <input type="date" className={input} value={endDate} max={todayIso()} onChange={(e) => setEndDate(e.target.value || todayIso())} />
+        </Field>
+        <div className="flex items-center gap-4">
+          {t && <p className="text-sm text-slate-600">{t.restaurants} restaurant{t.restaurants === 1 ? "" : "s"} owed · <strong className="text-slate-900">{rs(t.outstanding)}</strong></p>}
+          <button type="button" onClick={load} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700">
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
+          </button>
+        </div>
+      </div>
+
+      {(due?.overpaid || []).length > 0 && (
+        <p className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          Paid more than earned: {due.overpaid.map((r) => `${r.restaurantName} (${rs(r.overpaidBy)} extra)`).join(", ")}. Check for a payment recorded twice.
+        </p>
+      )}
+
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <table className="w-full min-w-[980px] text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wider text-slate-500">
+              <th className="px-4 py-2.5 font-medium">Restaurant</th>
+              <th className="px-4 py-2.5 text-right font-medium">Total payable</th>
+              <th className="px-4 py-2.5 text-right font-medium">Paid</th>
+              <th className="px-4 py-2.5 text-right font-medium">Outstanding</th>
+              <th className="px-4 py-2.5 font-medium">This payment covers</th>
+              <th className="px-4 py-2.5 font-medium">Last paid</th>
+              <th className="px-4 py-2.5" aria-label="Actions" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {!loading && due && due.rows.length === 0 && (
+              <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                <CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-emerald-600" /> Every restaurant is paid up to {day(endDate)}.
+              </td></tr>
+            )}
+            {(due?.rows || []).map((r) => (
+              <DueRow key={r.restaurantId} row={r} endDate={due.endDate} officers={officers} open={paying === r.restaurantId}
+                onToggle={() => setPaying(paying === r.restaurantId ? "" : r.restaurantId)}
+                onPaid={() => { setPaying(""); load() }}
+                onOpen={() => onOpen(r)} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-slate-500">
+        Approve records a payment you have made (by UPI, bank or cash); it does not send money. It pays the restaurant&rsquo;s oldest unpaid settlement first, otherwise its delivered orders not yet settled, up to the date above, under a new settlement ID.
+      </p>
+    </section>
+  )
+}
+
+function DueRow({ row, endDate, officers, open, onToggle, onPaid, onOpen }) {
+  const [officerId, setOfficerId] = useState("")
+  const [mode, setMode] = useState("bank_transfer")
+  const [utr, setUtr] = useState("")
+  const [paidOn, setPaidOn] = useState(todayIso())
+  const [amount, setAmount] = useState(String(row.suggested || ""))
+  const [busy, setBusy] = useState(false)
+  const requestId = useRef(newRequestId())
+  useEffect(() => { setAmount(String(row.suggested || "")); requestId.current = newRequestId() }, [row.suggested, open])
+
+  const amt = Number(amount)
+  const valid = officerId && amt >= 1 && amt <= row.suggested + 0.001 && (mode === "cash" || utr.trim().length >= 4) && paidOn
+  const covers = row.payingNow?.settlementNo ? `${row.payingNow.label} (${row.payingNow.settlementNo})` : row.payingNow?.label || "—"
+  const approve = async () => {
+    setBusy(true)
+    try {
+      const res = await settlementAPI.payDue({ restaurantId: row.restaurantId, endDate, amount: amt, mode, utr: utr.trim(), paidOn, officerId, requestId: requestId.current })
+      const d = res?.data?.data
+      toast.success(d?.duplicate ? "This payment was already recorded" : `${rs(amt)} paid to ${row.restaurantName} · ${d?.settlementNo}`)
+      requestId.current = newRequestId()
+      onPaid()
+    } catch (err) {
+      toast.error(errText(err, "Could not record the payment"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <tr className={open ? "bg-emerald-50/40" : "hover:bg-slate-50"}>
+        <td className="px-4 py-2.5 font-medium text-slate-900">
+          <button type="button" onClick={onOpen} className="text-left underline-offset-2 hover:underline">{row.restaurantName || "Restaurant"}</button>
+        </td>
+        <td className="px-4 py-2.5 text-right tabular-nums">{rs(row.earned)}</td>
+        <td className="px-4 py-2.5 text-right tabular-nums text-emerald-800">{rs(row.paid)}</td>
+        <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-red-700">{rs(row.outstanding)}</td>
+        <td className="px-4 py-2.5 text-slate-700">
+          {covers}
+          {row.suggested < row.outstanding - 0.009 && <span className="block text-xs text-slate-500">{rs(row.suggested)} now; {rs(row.outstanding - row.suggested)} after</span>}
+        </td>
+        <td className="px-4 py-2.5 text-slate-600">{day(row.lastPaidOn)}</td>
+        <td className="px-4 py-2.5 text-right">
+          <button type="button" onClick={onToggle} disabled={!(row.suggested >= 1)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-40">
+            {open ? "Close" : "Approve"}
+          </button>
+        </td>
+      </tr>
+      {open && (
+        <tr className="bg-emerald-50/40">
+          <td colSpan={7} className="px-4 pb-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <Field label="Payment officer *">
+                <select value={officerId} onChange={(e) => setOfficerId(e.target.value)} className={input}>
+                  <option value="">Select</option>
+                  {officers.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Mode *">
+                <select value={mode} onChange={(e) => setMode(e.target.value)} className={input}>
+                  {MODES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                </select>
+              </Field>
+              <Field label={mode === "cash" ? "UTR / receipt (optional)" : "Transaction ID / UTR *"}>
+                <input value={utr} onChange={(e) => setUtr(e.target.value)} className={`${input} font-mono`} placeholder={mode === "upi" ? "UPI reference" : "Bank UTR"} />
+              </Field>
+              <Field label="Paid on *">
+                <input type="date" value={paidOn} max={todayIso()} onChange={(e) => setPaidOn(e.target.value)} className={input} />
+              </Field>
+              <Field label={`Amount ₹ * (up to ${rs(row.suggested)})`}>
+                <input value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className={`${input} tabular-nums`} />
+              </Field>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button type="button" disabled={!valid || busy} onClick={approve} className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-700 px-5 text-sm font-semibold text-white disabled:opacity-40">
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />} Mark {amt >= 1 ? rs(amt) : ""} paid
+              </button>
+              <span className="text-xs text-slate-600">Covers {covers}. The restaurant sees it under Payments received.</span>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   )
 }
 
@@ -293,7 +501,7 @@ function CycleView({ data, restaurantName, officers, params, restaurantId, onCha
     ["Total bill amount", rs(t.billTotal)],
     ["Total commission", rs(t.commission)],
     ["Total restaurant payable", rs(t.payable + data.carriedIn), data.carriedIn > 0 ? `incl. ${rs(data.carriedIn)} brought forward` : ""],
-    ["Total paid", rs(data.paid), "", "text-emerald-800"],
+    ["Total paid", rs(data.paid + (data.paidOutside || 0)), data.paidOutside > 0 ? `incl. ${rs(data.paidOutside)} approved as a withdrawal` : "", "text-emerald-800"],
     ["Total pending", rs(data.balance), data.carriedOut > 0 ? `${rs(data.carriedOut)} moved to ${data.settlement?.carriedTo}` : "", data.balance > 0 ? "text-red-700" : "text-slate-900"],
   ]
 
@@ -417,11 +625,13 @@ function Notices({ data }) {
   const held = data.earlierOpen.filter((e) => e.onHold)
   if (held.length) items.push(["red", `On hold and not brought forward: ${held.map((e) => `${e.settlementNo} (${rs(e.balance)})`).join(", ")}.`])
   if (manual.length) items.push(["red", `The restaurant asked to withdraw ${rs(manual[0].amount)} and the request is waiting. Approve or reject it in Restaurant Withdraws first, so the same money is not paid twice.`])
-  if (auto.length) items.push(["sky", data.cycle.cycle === 0
-    ? "Resolve the pending automatic withdrawal in Restaurant withdrawals before recording a custom payment."
-    : `An automatic withdrawal request of ${rs(auto[0].amount)} is waiting. Clearing payment here closes it, so the restaurant is paid once.`])
+  if (auto.length) items.push(["sky", `An old automatic withdrawal request of ${rs(auto[0].amount)} is waiting. Clearing payment here closes it, so the restaurant is paid once.`])
+  if (data.paidOutside > 0) {
+    const when = (data.paidOutsideList || []).map((p) => day(p.approvedOn)).join(", ")
+    items.push(["sky", `${rs(data.paidOutside)} of this cycle was already paid: approved as an automatic withdrawal${when ? ` on ${when}` : ""}. It counts as paid here.`])
+  }
   if (data.balance > 0 && data.wallet.unpaidEarnings < data.balance - 0.01) {
-    items.push(["amber", `The restaurant's unpaid earnings are ${rs(Math.max(0, data.wallet.unpaidEarnings))}: part of this was already paid through withdrawals. Payments here are limited to that.`])
+    items.push(["amber", `Only ${rs(Math.max(0, data.wallet.unpaidEarnings))} of this restaurant's earnings is unpaid; the rest was paid earlier. Payments here are limited to that.`])
   }
   if (!items.length) return null
   const tone = { amber: "border-amber-200 bg-amber-50 text-amber-900", sky: "border-sky-200 bg-sky-50 text-sky-900", red: "border-red-200 bg-red-50 text-red-900" }
@@ -459,7 +669,7 @@ function PaymentPanel({ data, officers, params, restaurantId, restaurantName, on
 
   const onHold = data.settlement?.onHold
   const carried = Boolean(data.settlement?.carriedTo)
-  const blocked = onHold || carried || data.balance <= 0 || data.wallet.pendingRequests.some((r) => !r.automatic || params.cycle === 0)
+  const blocked = onHold || carried || data.balance <= 0 || data.wallet.pendingRequests.some((r) => !r.automatic)
   const amt = Number(amount)
   const valid = officerId && amt >= 1 && amt <= data.balance + 0.001 && (mode === "cash" || utr.trim().length >= 4) && paidOn
 

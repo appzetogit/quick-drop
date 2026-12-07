@@ -373,6 +373,8 @@ export const settlementAPI = {
   history: (params) => apiClient.get(`${STL}/history`, { params, ...stlCtx }),
   pay: (data) => apiClient.post(`${STL}/pay`, data, stlCtx),
   hold: (data) => apiClient.post(`${STL}/hold`, data, stlCtx),
+  due: (params) => apiClient.get(`${STL}/due`, { params, ...stlCtx }),
+  payDue: (data) => apiClient.post(`${STL}/pay-due`, data, stlCtx),
 };
 
 export const adminAccountsAPI = {

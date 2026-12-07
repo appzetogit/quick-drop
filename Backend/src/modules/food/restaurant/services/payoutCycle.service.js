@@ -127,6 +127,14 @@ export async function runAutoWithdrawals({ now = new Date(), force = false } = {
     const settings = await loadPayoutCycleSettings();
     const cycle = previousCycle(now, settings.cycleDays);
     const summary = { cycleKey: cycle.key, cycleLabel: cycle.label, ranAt: now, created: [], skipped: 0, failed: 0, total: 0 };
+    // Retired 7 Dec 2026: restaurants are paid from Admin > Restaurant settlement
+    // ("Due for payment"), which works out what is owed from the orders and
+    // records the payment once. Filing withdrawals here made a second record of
+    // the same money (an approval on one screen the other did not see).
+    summary.disabled = true;
+    summary.retired = true;
+    return summary;
+    // eslint-disable-next-line no-unreachable
     if (!settings.autoWithdrawal && !force) {
         summary.disabled = true;
         return summary;
