@@ -323,6 +323,14 @@ export const inventoryAPI = {
   duplicate: (itemId) => apiClient.post(`${INV}/products/${itemId}/duplicate`, {}, invCtx),
   /** Excel import and Quick add. dryRun (default) only reports what would change. */
   importProducts: (data) => apiClient.post(`${INV}/import`, data, invCtx),
+  /** The store Bulk Upload sheet, filled in by the admin for one store (saved as approved). */
+  bulkTemplate: () => apiClient.get("/food/admin/foods/bulk-upload/template", { responseType: "blob", ...invCtx }),
+  bulkUpload: (restaurantId, file) => {
+    const formData = new FormData()
+    formData.append("restaurantId", restaurantId)
+    formData.append("file", file)
+    return apiClient.post("/food/admin/foods/bulk-upload", formData, { ...invCtx, headers: { "Content-Type": "multipart/form-data" }, timeout: 300000 })
+  },
 };
 
 /**
