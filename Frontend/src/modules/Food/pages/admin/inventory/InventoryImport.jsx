@@ -4,6 +4,7 @@ import { Download, FileSpreadsheet, Loader2, Plus, Upload } from "lucide-react"
 import { inventoryAPI } from "@food/api"
 import { Card, InventoryHeader, errText, useInventoryParams, useStores } from "./inventoryShared"
 import { IMPORT_COLUMNS, downloadTemplate, readProductSheet } from "./importColumns"
+import { fileIsBulkCatalog, readSheet, saveBlob } from "./sheetImport"
 import QuickAddProduct from "./QuickAddProduct"
 
 const ACTION = {
@@ -29,7 +30,36 @@ export default function InventoryImport() {
   const [done, setDone] = useState(null)
   const [filter, setFilter] = useState("")
   const [quickAdd, setQuickAdd] = useState(false)
+  // A filled store Bulk Upload sheet: { file, count }, and the upload's result.
+  const [bulk, setBulk] = useState(null)
+  const [bulkResult, setBulkResult] = useState(null)
   const input = useRef(null)
+
+  const downloadBulkSheet = async () => {
+    try {
+      const res = await inventoryAPI.bulkTemplate()
+      saveBlob(res.data, "Bulk_Upload_Template.xlsx")
+    } catch (err) {
+      toast.error(errText(err, "Could not download the sheet"))
+    }
+  }
+
+  const uploadBulk = async () => {
+    if (!bulk) return
+    if (!store) return toast.error("Pick the store first")
+    setBusy("bulk")
+    try {
+      const res = await inventoryAPI.bulkUpload(store, bulk.file)
+      const d = res?.data?.data || {}
+      setBulkResult({ success: d.success || 0, failed: d.failed || 0, errors: d.errors || d.details || [] })
+      if (d.success) toast.success(`${d.success} row${d.success === 1 ? "" : "s"} saved to the store`)
+      if (d.failed) toast.error(`${d.failed} row${d.failed === 1 ? "" : "s"} could not be saved`)
+    } catch (err) {
+      toast.error(errText(err, "The upload failed"))
+    } finally {
+      setBusy("")
+    }
+  }
 
   // The server takes up to 2000 rows a call; send in batches and join the reports.
   const run = async (rows, dryRun, target = store) => {
@@ -77,9 +107,31 @@ export default function InventoryImport() {
     }
   }
 
-  const pick = (f) => {
+  const pick = async (f) => {
     if (!f) return
     setFile(f)
+    setBulkResult(null)
+    let isBulk = false
+    try {
+      isBulk = await fileIsBulkCatalog(f)
+    } catch {
+      isBulk = false
+    }
+    if (isBulk) {
+      // The store Bulk Upload sheet goes through the same upload the stores use.
+      setPreview(null)
+      setSheet(null)
+      setDone(null)
+      try {
+        const { rows } = await readSheet(f, [{ key: "name", headers: ["SKU Name"], required: true }])
+        setBulk({ file: f, count: rows.filter((r) => r.name).length })
+      } catch (err) {
+        setBulk(null)
+        toast.error(errText(err, "Could not read the file"))
+      }
+      return
+    }
+    setBulk(null)
     check(f)
   }
   const rows = (preview?.rows || []).filter((r) => !filter || r.action === filter)
@@ -89,8 +141,8 @@ export default function InventoryImport() {
     <div className="min-h-full bg-neutral-100 p-4 lg:p-6">
       <div className="mx-auto max-w-7xl space-y-5">
         <InventoryHeader
-          title="Import products from Excel"
-          subtitle="Add new products and update prices and stock of existing ones from one sheet. Products are matched by SKU, else by name and size."
+          title="Import from Excel"
+          subtitle="Add or update a store's products from the same Excel sheet as the store Bulk Upload."
           showSection={false}
           actions={
             <button type="button" onClick={() => setQuickAdd(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-2 text-sm font-semibold text-white">
@@ -106,7 +158,8 @@ export default function InventoryImport() {
                 value={store}
                 onChange={(e) => {
                   setStore(e.target.value)
-                  if (file) check(file, e.target.value)
+                  setBulkResult(null)
+                  if (file && !bulk) check(file, e.target.value)
                 }}
                 className="mt-1 block min-w-[220px] rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
               >
@@ -114,8 +167,11 @@ export default function InventoryImport() {
                 {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </label>
-            <button type="button" onClick={() => downloadTemplate().catch(() => toast.error("Could not make the template"))} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm">
-              <Download className="h-4 w-4" /> Download sample sheet
+            <button type="button" onClick={downloadBulkSheet} className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm">
+              <Download className="h-4 w-4" /> Download Bulk Upload sheet
+            </button>
+            <button type="button" onClick={() => downloadTemplate().catch(() => toast.error("Could not make the template"))} className="text-xs text-neutral-500 underline">
+              Older sample sheet
             </button>
             <input ref={input} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = "" }} />
             <button
@@ -128,6 +184,36 @@ export default function InventoryImport() {
             </button>
             {file && <span className="flex items-center gap-1.5 text-sm text-neutral-600"><FileSpreadsheet className="h-4 w-4" />{file.name}</span>}
           </div>
+          {bulk && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 px-4 py-3 text-sm text-neutral-700">
+              <span>
+                Bulk Upload sheet with {bulk.count} product row{bulk.count === 1 ? "" : "s"}. Saved to{" "}
+                <b>{stores.find((s) => s.id === store)?.name || "the chosen store"}</b> as approved products; products already in the store are updated.
+              </span>
+              <button
+                type="button"
+                disabled={!store || !bulk.count || Boolean(busy)}
+                onClick={uploadBulk}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+              >
+                {busy === "bulk" && <Loader2 className="h-4 w-4 animate-spin" />} Import {bulk.count} row{bulk.count === 1 ? "" : "s"}
+              </button>
+            </div>
+          )}
+          {bulkResult && (
+            <div className="border-t border-neutral-100 px-4 py-3 text-sm">
+              <p className="font-semibold text-neutral-900">
+                Import finished: {bulkResult.success} saved{bulkResult.failed ? `, ${bulkResult.failed} with a problem` : ""}.
+              </p>
+              {bulkResult.errors.length > 0 && (
+                <ul className="mt-2 max-h-64 space-y-1 overflow-auto text-xs text-red-800">
+                  {bulkResult.errors.map((e, i) => (
+                    <li key={i}>Row {e.row ?? "?"}{e.item ? ` (${e.item})` : ""}: {e.error || "not saved"}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           {sheet && (
             <div className="border-t border-neutral-100 px-4 py-3 text-xs text-neutral-600">
               Read {sheet.rows.length} rows from “{sheet.sheet}”. Columns used: {IMPORT_COLUMNS.filter((c) => sheet.found.includes(c.key)).map((c) => c.label).join(", ")}.
@@ -198,13 +284,12 @@ export default function InventoryImport() {
           </Card>
         )}
 
-        {!preview && (
+        {!preview && !bulk && (
           <Card title="How it works">
             <ol className="list-decimal space-y-1.5 py-4 pl-9 pr-4 text-sm text-neutral-700">
-              <li>Download the template. It has three example rows and a sheet explaining each column. Your own Excel works too if its headings are close (Product name, MRP, Selling price, Stock…).</li>
-              <li>One row per product. For a product sold in sizes, one row per size with the same product name.</li>
-              <li>Upload it. You see what each row will do: add, update, or a problem to fix. Nothing changes yet.</li>
-              <li>Press Import. Stock set here shows in the stock history as “Sheet upload”.</li>
+              <li>Download the Bulk Upload sheet: the same sheet the stores use (Category Type, Category, Subcategory, Brand, SKU Name, Variant, MRP, Purchase Price, GST, Selling Price, Quantity, Image URL), with the category dropdowns.</li>
+              <li>Fill it in, pick the store, and upload it. A store&rsquo;s own exported sheet works too. Older sheets (Product name, Selling price, Stock…) still work and show a check before importing.</li>
+              <li>One row per product. For a product sold in sizes, one row per size with the same SKU Name. Nothing is saved until you press Import.</li>
             </ol>
           </Card>
         )}

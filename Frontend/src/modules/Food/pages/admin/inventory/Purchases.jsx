@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
-import { Loader2, Package, Plus, Search, Store, Trash2, Truck, X } from "lucide-react"
+import { Download, FileSpreadsheet, Loader2, Package, Plus, Search, Store, Trash2, Truck, X } from "lucide-react"
 import { stockAPI } from "@food/api"
 import { InventoryHeader, errText, money, useInventoryParams, useInventoryScope, useStores } from "./inventoryShared"
+import { cellNumber, downloadSheet, normHeader, readSheet } from "./sheetImport"
 
 /*
  * Purchases, laid out like a stock app: three tabs (New purchase, History,
@@ -36,6 +37,101 @@ const PAID = [
 ]
 const PAID_LABEL = Object.fromEntries(PAID)
 const shortDate = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+
+/*
+ * Excel import, in the same layout as the store Bulk Upload sheet. A store's
+ * Bulk Upload sheet itself works: Category, Selling Price and the rest are ignored.
+ */
+const PURCHASE_COLUMNS = [
+  { key: "name", headers: ["SKU Name", "Product name", "Item Name", "Product", "Item", "Name"], required: true },
+  { key: "size", headers: ["Variant", "Variarant", "Size"] },
+  { key: "sku", headers: ["SKU", "SKU Code", "Item Code"] },
+  { key: "qty", headers: ["Quantity", "Qty", "Stock quantity", "Quantity received"] },
+  { key: "rate", headers: ["Purchase Price", "Purchase Price (₹)", "Purchase Rate", "Rate", "Cost Price"] },
+  { key: "gstRate", headers: ["GST (%)", "GST", "GST %", "Purchase GST %"] },
+]
+const downloadPurchaseSheet = () =>
+  downloadSheet(
+    "Purchase_Import_Template.xlsx",
+    "Purchase",
+    ["Brand", "SKU Name", "Variant", "MRP", "Purchase Price", "GST (%)", "Quantity"],
+    [
+      ["Tata Sampann", "Toor Dal", "500 g", "90", "70", "5", "20"],
+      ["Tata Sampann", "Toor Dal", "1 kg", "175", "136", "5", "10"],
+      ["", "Onion", "", "", "22", "0", "12.5"],
+    ],
+    [
+      ["SKU Name", "Required. The product's name exactly as it is in the store."],
+      ["Variant", "The size (500 g, 1 kg) for a product sold in sizes. Empty for a single product."],
+      ["Purchase Price", "The rate on the supplier's bill for one (one pack, or one kg). Empty = the product's last purchase price."],
+      ["GST (%)", "GST on the bill: 0, 5, 12, 18 or 28. Empty = the product's own GST."],
+      ["Quantity", "How many came in. Decimals for kg (12.5). Rows without a quantity are skipped."],
+      ["Brand, MRP", "Only to help you read the sheet; not changed by a purchase."],
+      ["", "One sheet is one bill. Pick the supplier, bill no. and date on the page, check the lines, then Save purchase."],
+    ],
+  )
+
+const SUPPLIER_COLUMNS = [
+  { key: "name", headers: ["Supplier Name", "Supplier", "Name", "Vendor", "Vendor Name"], required: true },
+  { key: "phone", headers: ["Phone", "Mobile", "Phone Number", "Contact"] },
+  { key: "gstin", headers: ["GSTIN", "GST Number", "GST No"] },
+  { key: "address", headers: ["Address", "Location"] },
+  { key: "supplies", headers: ["What they supply", "Supplies", "Products", "Items"] },
+]
+const downloadSupplierSheet = () =>
+  downloadSheet(
+    "Supplier_Import_Template.xlsx",
+    "Suppliers",
+    ["Supplier Name", "Phone", "GSTIN", "Address", "What they supply"],
+    [
+      ["Sharma Traders", "9876543210", "27ABCDE1234F1Z5", "Market Yard, Pune", "Dal, rice, atta"],
+      ["City Mandi", "", "", "", "Fruits & vegetables"],
+    ],
+    [
+      ["Supplier Name", "Required. A supplier with the same name is updated; any other is added."],
+      ["Phone, GSTIN, Address", "Optional."],
+      ["What they supply", "Optional. A short note, e.g. Dal, rice, atta."],
+    ],
+  )
+
+/** Upload button + sample sheet link, shared by the purchase bill and the suppliers tab. */
+function SheetButtons({ busy, onFile, onSample, label = "Import from Excel" }) {
+  const input = useRef(null)
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <input ref={input} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onFile(f) }} />
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => input.current?.click()}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:opacity-40"
+      >
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />} {label}
+      </button>
+      <button type="button" onClick={() => onSample().catch(() => toast.error("Could not make the sheet"))} className="inline-flex items-center gap-1 text-xs text-neutral-600 underline">
+        <Download className="h-3.5 w-3.5" /> Sample sheet
+      </button>
+    </div>
+  )
+}
+
+/** What an import did: how many lines were used and which rows were skipped. */
+function ImportNote({ note, onClose }) {
+  if (!note) return null
+  return (
+    <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <p className="font-medium text-neutral-900">{note.title}</p>
+        <button type="button" onClick={onClose} aria-label="Close" className="rounded p-0.5 text-neutral-500 hover:bg-neutral-200"><X className="h-4 w-4" /></button>
+      </div>
+      {note.skipped.length > 0 && (
+        <ul className="mt-1.5 max-h-48 space-y-0.5 overflow-auto text-xs text-red-800">
+          {note.skipped.map((r, i) => <li key={i}>Row {r.row}{r.name ? ` (${r.name})` : ""}: {r.why}</li>)}
+        </ul>
+      )}
+    </div>
+  )
+}
 
 function Label({ children }) {
   return <span className="mb-1 block text-xs font-medium text-neutral-600">{children}</span>
@@ -196,6 +292,9 @@ function NewPurchase({ storeId, suppliers, onSaved, onAddSupplier }) {
   const [ratesInclude, setRatesInclude] = useState(false)
   const [lines, setLines] = useState([])
   const [saving, setSaving] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importNote, setImportNote] = useState(null)
+  const { stockScope } = useInventoryScope()
   const qtyRefs = useRef({})
   // The line whose quantity box should take the cursor once it is on screen.
   const [focusKey, setFocusKey] = useState("")
@@ -231,6 +330,88 @@ function NewPurchase({ storeId, suppliers, onSaved, onAddSupplier }) {
     ])
     setFocusKey(key)
   }
+  /** Fill the bill from a sheet: each row is matched to a product of this store. */
+  const importSheet = async (file) => {
+    setImporting(true)
+    setImportNote(null)
+    try {
+      const { rows } = await readSheet(file, PURCHASE_COLUMNS)
+      if (!rows.length) throw new Error("The sheet has no rows under the headings")
+      // Every product and size of the store, to match the rows against.
+      const stock = []
+      for (let page = 1; page <= 20; page += 1) {
+        const res = await stockAPI.list(stockScope, { restaurantId: storeId, page, limit: 500 })
+        const d = res?.data?.data
+        stock.push(...(d?.rows || []))
+        if (page >= (d?.pagination?.pages || 1)) break
+      }
+      const key = (name, size) => `${normHeader(name)}|${normHeader(size)}`
+      const byKey = new Map(stock.map((r) => [key(r.itemName, r.variantName), r]))
+      const bySku = new Map(stock.filter((r) => r.sku).map((r) => [String(r.sku).trim().toLowerCase(), r]))
+      const byName = new Map()
+      for (const r of stock) byName.set(normHeader(r.itemName), [...(byName.get(normHeader(r.itemName)) || []), r])
+
+      const skipped = []
+      const picked = new Map()
+      for (const row of rows) {
+        const qty = cellNumber(row.qty)
+        if (!(qty > 0)) {
+          if (row.name) skipped.push({ row: row.row, name: row.name, why: "no quantity" })
+          continue
+        }
+        const sameName = byName.get(normHeader(row.name)) || []
+        const match = (row.sku && bySku.get(String(row.sku).trim().toLowerCase())) ||
+          byKey.get(key(row.name, row.size)) ||
+          (sameName.length === 1 ? sameName[0] : null)
+        if (!match) {
+          skipped.push({ row: row.row, name: [row.name, row.size].filter(Boolean).join(" · "), why: sameName.length ? "size not found in this store" : "product not found in this store" })
+          continue
+        }
+        const rate = cellNumber(row.rate)
+        const gst = cellNumber(row.gstRate)
+        const id = `${match.itemId}|${match.variantId || ""}`
+        const prev = picked.get(id)
+        picked.set(id, {
+          match,
+          qty: (prev?.qty || 0) + qty,
+          rate: rate ?? prev?.rate ?? match.purchasePrice ?? null,
+          gstRate: gst ?? prev?.gstRate ?? match.gstRate ?? 0,
+        })
+      }
+
+      setLines((ls) => {
+        const next = [...ls]
+        for (const [id, p] of picked) {
+          const at = next.findIndex((l) => `${l.itemId}|${l.variantId || ""}` === id)
+          const fields = {
+            qty: String(Math.round(p.qty * 1000) / 1000),
+            rate: p.rate != null ? String(p.rate) : "",
+            gstRate: [0, 5, 12, 18, 28].includes(Number(p.gstRate)) ? String(Number(p.gstRate)) : "0",
+          }
+          if (at >= 0) next[at] = { ...next[at], ...fields }
+          else next.push({
+            key: `${id}|${Date.now()}|${next.length}`,
+            itemId: p.match.itemId,
+            variantId: p.match.variantId,
+            name: p.match.itemName,
+            size: p.match.variantName || "",
+            unit: p.match.variantId ? "" : p.match.unit,
+            ...fields,
+          })
+        }
+        return next
+      })
+      setImportNote({
+        title: `${picked.size} product${picked.size === 1 ? "" : "s"} added to the bill from the sheet${skipped.length ? `, ${skipped.length} row${skipped.length === 1 ? "" : "s"} skipped` : ""}. Check the lines, then Save purchase.`,
+        skipped,
+      })
+    } catch (err) {
+      toast.error(errText(err, "Could not read the file"))
+    } finally {
+      setImporting(false)
+    }
+  }
+
   const setLine = (key, k, v) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, [k]: v.replace(/[^\d.]/g, "") } : l)))
 
   const totals = useMemo(() => {
@@ -326,12 +507,18 @@ function NewPurchase({ storeId, suppliers, onSaved, onAddSupplier }) {
             Rates on the bill include GST
           </label>
         </div>
-        <div className="p-4">
-          <ProductSearch storeId={storeId} onPick={addLine} />
+        <div className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-[240px] flex-1">
+              <ProductSearch storeId={storeId} onPick={addLine} />
+            </div>
+            <SheetButtons busy={importing} onFile={importSheet} onSample={downloadPurchaseSheet} />
+          </div>
+          <ImportNote note={importNote} onClose={() => setImportNote(null)} />
         </div>
 
         {lines.length === 0 ? (
-          <p className="px-4 pb-8 text-center text-sm text-neutral-500">Search above and pick products to add them to this bill.</p>
+          <p className="px-4 pb-8 text-center text-sm text-neutral-500">Search above and pick products, or import them from an Excel sheet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-sm">
@@ -444,17 +631,71 @@ function History({ recent }) {
 }
 
 function Suppliers({ suppliers, adding, setAdding, onSaved }) {
+  const { api: inventoryAPI } = useInventoryScope()
+  const [importing, setImporting] = useState(false)
+  const [note, setNote] = useState(null)
+
+  /** Add each sheet row as a supplier; one with the same name is updated instead. */
+  const importSheet = async (file) => {
+    setImporting(true)
+    setNote(null)
+    try {
+      const { rows } = await readSheet(file, SUPPLIER_COLUMNS)
+      if (!rows.length) throw new Error("The sheet has no rows under the headings")
+      const known = new Map(suppliers.map((s) => [normHeader(s.name), s]))
+      let added = 0
+      let updated = 0
+      let same = 0
+      const skipped = []
+      for (const row of rows) {
+        if (!row.name) {
+          skipped.push({ row: row.row, why: "no supplier name" })
+          continue
+        }
+        const fields = Object.fromEntries(["name", "phone", "gstin", "address", "supplies"].filter((k) => row[k] != null).map((k) => [k, row[k]]))
+        try {
+          const existing = known.get(normHeader(row.name))
+          if (existing) {
+            if (Object.entries(fields).every(([k, v]) => String(existing[k] ?? "") === v)) {
+              same += 1
+              continue
+            }
+            await inventoryAPI.updateSupplier(existing.id, fields)
+            updated += 1
+          } else {
+            const res = await inventoryAPI.addSupplier(fields)
+            known.set(normHeader(row.name), { id: res?.data?.data?._id || res?.data?.data?.id, ...fields })
+            added += 1
+          }
+        } catch (err) {
+          skipped.push({ row: row.row, name: row.name, why: errText(err, "not saved") })
+        }
+      }
+      setNote({
+        title: `Suppliers imported: ${added} added, ${updated} updated${same ? `, ${same} unchanged` : ""}${skipped.length ? `, ${skipped.length} skipped` : ""}.`,
+        skipped,
+      })
+      if (added || updated) onSaved()
+    } catch (err) {
+      toast.error(errText(err, "Could not read the file"))
+    } finally {
+      setImporting(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
       {adding ? (
         <SupplierForm onSaved={onSaved} onCancel={() => setAdding(false)} />
       ) : (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <SheetButtons busy={importing} onFile={importSheet} onSample={downloadSupplierSheet} />
           <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-semibold text-white">
             <Plus className="h-4 w-4" /> Add supplier
           </button>
         </div>
       )}
+      <ImportNote note={note} onClose={() => setNote(null)} />
       {suppliers.length === 0 ? (
         <Empty icon={Truck} title="No suppliers yet" text="Add the vendors and mandis you buy from, then pick them on a bill." />
       ) : (
