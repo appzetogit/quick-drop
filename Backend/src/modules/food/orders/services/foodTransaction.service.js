@@ -388,8 +388,8 @@ export async function createInitialTransaction(order) {
         const restaurant = await FoodRestaurant.findById(order.restaurantId)
             .select('gstPayout gstRegistered gstNumber')
             .lean();
-        const { effectiveGstPayout } = await import('../../restaurant/services/gstPayout.service.js');
-        if (restaurant && effectiveGstPayout(restaurant) === 'restaurant') {
+        const { effectiveGstPayout, PAY_FOOD_GST_TO_ALL_RESTAURANTS } = await import('../../restaurant/services/gstPayout.service.js');
+        if (restaurant && (PAY_FOOD_GST_TO_ALL_RESTAURANTS || effectiveGstPayout(restaurant) === 'restaurant')) {
             restaurantGstPassThrough = Number(buildRestaurantPayoutBreakdown(order).gstOnFood) || 0;
         }
     } catch {

@@ -22,6 +22,14 @@ import { buildRestaurantPayoutBreakdown } from '../../shared/restaurantPayout.js
 export const GST_PAYOUT_OPTIONS = Object.freeze(['platform', 'restaurant']);
 
 /**
+ * Admin's decision (8 Dec 2026): Quick Drop is not remitting restaurants' food
+ * GST for now, so it is not kept back from any restaurant's payout -- every new
+ * order pays the GST on the food to the restaurant, whatever the per-restaurant
+ * setting says. Set to false to go back to the per-restaurant setting.
+ */
+export const PAY_FOOD_GST_TO_ALL_RESTAURANTS = true;
+
+/**
  * Who pays the GST on this restaurant's food on a new order. The admin's
  * choice when there is one; until then, as before the setting existed: paid
  * to a restaurant marked "GST registered" that has a GSTIN, else the platform.
