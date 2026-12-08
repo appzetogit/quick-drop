@@ -1440,8 +1440,11 @@ export default function Inventory() {
   )
 
   const activeFilterOptions = useMemo(
-    () => (activeTab === "add-ons" ? ADDON_FILTER_OPTIONS : MENU_FILTER_OPTIONS),
-    [activeTab]
+    () => (activeTab === "add-ons"
+      ? ADDON_FILTER_OPTIONS
+      // Grocery stores have no veg / non-veg.
+      : isQuickStore ? MENU_FILTER_OPTIONS.filter((o) => o.value !== "veg" && o.value !== "non-veg") : MENU_FILTER_OPTIONS),
+    [activeTab, isQuickStore]
   )
 
   useEffect(() => {
@@ -2474,15 +2477,18 @@ export default function Inventory() {
                           <div key={item.id}>
                             <div className="flex items-center justify-between gap-3 rounded-[22px] border border-slate-200 bg-slate-50/80 px-4 py-3">
                               <div className="flex flex-1 items-center gap-3 min-w-0">
-                                {/* Veg/Non-veg Icon */}
+                                {/* Veg/Non-veg Icon (restaurants only, not grocery stores) */}
+                                {!isQuickStore && (
                                 <div className={`h-4 w-4 rounded-sm border-2 flex items-center justify-center ${item.isVeg ? 'border-green-600' : 'border-red-500'
                                   }`}>
                                   <div className={`h-2 w-2 rounded-full ${item.isVeg ? 'bg-green-600' : 'bg-red-500'
                                     }`} />
                                 </div>
+                                )}
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-2 flex-wrap">
                                     <p className="truncate text-sm font-semibold text-slate-900">{item.name}</p>
+                                    {!isQuickStore && (
                                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                                       item.isVeg
                                         ? "bg-emerald-50 text-emerald-700"
@@ -2490,6 +2496,7 @@ export default function Inventory() {
                                     }`}>
                                       {item.isVeg ? "Veg" : "Non-veg"}
                                     </span>
+                                    )}
                                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${approvalMeta.className}`}>
                                       {approvalMeta.label}
                                     </span>
