@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
 import { Download, FileSpreadsheet, Loader2, Package, Plus, Search, Store, Trash2, Truck, X } from "lucide-react"
-import { stockAPI } from "@food/api"
+import { inventoryAPI, stockAPI } from "@food/api"
 import { InventoryHeader, errText, money, useInventoryParams, useInventoryScope, useStores } from "./inventoryShared"
-import { cellNumber, downloadSheet, normHeader, readSheet } from "./sheetImport"
+import { cellNumber, downloadSheet, normHeader, readSheet, saveBlob } from "./sheetImport"
 
 /*
  * Purchases, laid out like a stock app: three tabs (New purchase, History,
@@ -50,26 +50,20 @@ const PURCHASE_COLUMNS = [
   { key: "rate", headers: ["Purchase Price", "Purchase Price (₹)", "Purchase Rate", "Rate", "Cost Price"] },
   { key: "gstRate", headers: ["GST (%)", "GST", "GST %", "Purchase GST %"] },
 ]
-const downloadPurchaseSheet = () =>
-  downloadSheet(
-    "Purchase_Import_Template.xlsx",
-    "Purchase",
-    ["Brand", "SKU Name", "Variant", "MRP", "Purchase Price", "GST (%)", "Quantity"],
-    [
-      ["Tata Sampann", "Toor Dal", "500 g", "90", "70", "5", "20"],
-      ["Tata Sampann", "Toor Dal", "1 kg", "175", "136", "5", "10"],
-      ["", "Onion", "", "", "22", "0", "12.5"],
-    ],
-    [
-      ["SKU Name", "Required. The product's name exactly as it is in the store."],
-      ["Variant", "The size (500 g, 1 kg) for a product sold in sizes. Empty for a single product."],
-      ["Purchase Price", "The rate on the supplier's bill for one (one pack, or one kg). Empty = the product's last purchase price."],
-      ["GST (%)", "GST on the bill: 0, 5, 12, 18 or 28. Empty = the product's own GST."],
-      ["Quantity", "How many came in. Decimals for kg (12.5). Rows without a quantity are skipped."],
-      ["Brand, MRP", "Only to help you read the sheet; not changed by a purchase."],
-      ["", "One sheet is one bill. Pick the supplier, bill no. and date on the page, check the lines, then Save purchase."],
-    ],
-  )
+/*
+ * The sample is the store Bulk Upload sheet itself, so one format serves both.
+ * A purchase reads SKU Name, Variant, Purchase Price, GST (%) and Quantity from
+ * it; the other columns are ignored here.
+ */
+const downloadPurchaseSheet = async () => {
+  try {
+    const res = await inventoryAPI.bulkTemplate()
+    saveBlob(res.data, "Bulk_Upload_Template.xlsx")
+    toast.info("For a purchase, fill SKU Name, Variant, Purchase Price, GST (%) and Quantity. Other columns are ignored.")
+  } catch (err) {
+    toast.error(errText(err, "Could not download the sample sheet"))
+  }
+}
 
 const SUPPLIER_COLUMNS = [
   { key: "name", headers: ["Supplier Name", "Supplier", "Name", "Vendor", "Vendor Name"], required: true },
