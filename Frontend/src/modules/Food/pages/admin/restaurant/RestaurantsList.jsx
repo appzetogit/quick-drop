@@ -154,6 +154,10 @@ export default function RestaurantsList() {
     openingTime: "",
     closingTime: "",
     isActive: true,
+    accountNumber: "",
+    ifscCode: "",
+    accountHolderName: "",
+    accountType: "",
   })
   const [profileImageFile, setProfileImageFile] = useState(null)
   const [profileImagePreview, setProfileImagePreview] = useState("")
@@ -1109,6 +1113,10 @@ export default function RestaurantsList() {
       openingTime: openingTimeValue,
       closingTime: closingTimeValue,
       isActive: restaurant.isAcceptingOrders !== false,
+      accountNumber: restaurant.accountNumber || restaurant.onboarding?.step3?.bank?.accountNumber || "",
+      ifscCode: restaurant.ifscCode || restaurant.onboarding?.step3?.bank?.ifscCode || "",
+      accountHolderName: restaurant.accountHolderName || restaurant.onboarding?.step3?.bank?.accountHolderName || "",
+      accountType: restaurant.accountType || restaurant.onboarding?.step3?.bank?.accountType || "",
     }
   }
 
@@ -1172,6 +1180,36 @@ export default function RestaurantsList() {
         openingTime: normalizedOpeningTime,
         closingTime: normalizedClosingTime,
         isAcceptingOrders: detailsForm.isActive,
+      }
+
+      // Bank details: sent only when changed, and checked first, so a blank
+      // form never wipes the account a restaurant is paid to.
+      const bankBefore = buildDetailsFormFromRestaurant(getDetailsEditSource())
+      const bank = {
+        accountNumber: String(detailsForm.accountNumber || "").replace(/\s+/g, ""),
+        ifscCode: String(detailsForm.ifscCode || "").trim().toUpperCase(),
+        accountHolderName: String(detailsForm.accountHolderName || "").trim(),
+        accountType: String(detailsForm.accountType || "").trim(),
+      }
+      const bankChanged = Object.keys(bank).some((k) => bank[k] !== String(bankBefore[k] || "").trim())
+      if (bankChanged) {
+        if (!/^\d{9,18}$/.test(bank.accountNumber)) {
+          alert("Account number must be 9 to 18 digits")
+          return
+        }
+        if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bank.ifscCode)) {
+          alert("IFSC code is not valid (11 characters, like ICIC0000936)")
+          return
+        }
+        if (!bank.accountHolderName) {
+          alert("Enter the account holder name")
+          return
+        }
+        if (!["Saving", "Current"].includes(bank.accountType)) {
+          alert("Choose the account type: Saving or Current")
+          return
+        }
+        Object.assign(payload, bank)
       }
 
       if (profileImage) {
@@ -1856,6 +1894,30 @@ export default function RestaurantsList() {
                       <label htmlFor="restaurant-status-active" className="text-sm text-slate-700">
                         Restaurant is active
                       </label>
+                    </div>
+                    <div className="md:col-span-2 pt-2 border-t border-slate-100">
+                      <p className="text-sm font-semibold text-slate-900">Bank Details</p>
+                      <p className="text-xs text-slate-500">Settlement payments go to this account.</p>
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-500 mb-1">Account Number</label>
+                      <input type="text" inputMode="numeric" maxLength={18} value={detailsForm.accountNumber} onChange={(e) => setDetailsForm((prev) => ({ ...prev, accountNumber: e.target.value.replace(/\D/g, "").slice(0, 18) }))} className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-500 mb-1">IFSC Code</label>
+                      <input type="text" maxLength={11} value={detailsForm.ifscCode} onChange={(e) => setDetailsForm((prev) => ({ ...prev, ifscCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 11) }))} className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-500 mb-1">Account Holder Name</label>
+                      <input type="text" value={detailsForm.accountHolderName} onChange={(e) => setDetailsForm((prev) => ({ ...prev, accountHolderName: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-500 mb-1">Account Type</label>
+                      <select value={detailsForm.accountType} onChange={(e) => setDetailsForm((prev) => ({ ...prev, accountType: e.target.value }))} className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+                        <option value="">Select</option>
+                        <option value="Saving">Saving</option>
+                        <option value="Current">Current</option>
+                      </select>
                     </div>
                   </div>
                 </div>
