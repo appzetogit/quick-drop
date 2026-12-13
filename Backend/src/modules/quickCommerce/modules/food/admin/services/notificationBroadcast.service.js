@@ -11,6 +11,7 @@ import { FoodNotification } from '../../../../core/notifications/models/notifica
 import { createInboxNotifications } from '../../../../../../core/notifications/notification.service.js';
 import { notifyOwnersSafely } from '../../../../core/notifications/firebase.service.js';
 import { getIO, rooms } from '../../../../config/socket.js';
+import { logger } from '../../../../../../utils/logger.js';
 
 const TARGET_TYPE_MAP = {
     ALL: 'ALL',
@@ -258,12 +259,15 @@ export const createBroadcastNotification = async ({ body = {}, adminId } = {}) =
         )
     });
 
-    await notifyOwnersSafely(
-        resolvedTargets.map((target) => ({
-            ownerType: target.ownerType,
-            ownerId: target.ownerId
-        })),
-        {
+    // Pushes in the background, as in food's copy: sending hundreds one by one
+    // outlasted the admin panel's 30 s wait and showed a delivered broadcast as failed.
+    const pushTargets = resolvedTargets.map((target) => ({
+        ownerType: target.ownerType,
+        ownerId: target.ownerId
+    }));
+    setImmediate(() => {
+        const startedAt = Date.now();
+        notifyOwnersSafely(pushTargets, {
             title,
             body: message,
             data: {
@@ -271,12 +275,19 @@ export const createBroadcastNotification = async ({ body = {}, adminId } = {}) =
                 broadcastId: String(broadcast._id),
                 link
             }
+        })
+            .then(() => logger.info(`QC broadcast ${broadcast._id}: pushes sent to ${pushTargets.length} in ${Math.round((Date.now() - startedAt) / 1000)}s`))
+            .catch((err) => logger.error(`QC broadcast ${broadcast._id}: push sending failed: ${err.message}`));
+        try {
+            emitRealtimeNotifications(resolvedTargets, broadcast);
+        } catch (err) {
+            logger.error(`QC broadcast ${broadcast._id}: realtime emit failed: ${err.message}`);
         }
-    );
-
-    emitRealtimeNotifications(resolvedTargets, broadcast);
+    });
 
     return {
+        sending: true,
+        recipients: resolvedTargets.length,
         broadcast,
         targetPreview: resolvedTargets.slice(0, 10)
     };
@@ -286,7 +297,9 @@ export const getBroadcastNotifications = async ({ page = 1, limit = 10 } = {}) =
     const { skip, ...meta } = paginationMeta({ page, limit });
 
     const [items, total] = await Promise.all([
+        // Without the recipient list (3+ MB per page); the table shows targetCount.
         BroadcastNotification.find({})
+            .select('-targets -targetIds')
             .sort({ createdAt: -1 })
             .skip(skip)
             .limit(meta.limit)
