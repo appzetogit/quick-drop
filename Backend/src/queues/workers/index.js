@@ -65,6 +65,24 @@ if (mongoose.connection.readyState !== 1) {
     );
 }
 
+/*
+ * Socket emits from jobs (dispatch re-offers, admin alerts) go out through Redis
+ * to the API, which holds the connections. Before any worker can take a job, so
+ * the first re-offer is not dropped. A failure is logged, not fatal: the jobs
+ * still run and push notifications still go.
+ */
+try {
+    const { initSocketEmitter, getIO } = await import('../../config/socket.js');
+    const rootIo = await initSocketEmitter();
+    if (rootIo) {
+        const { initSocket: initQCSocket } = await import('../../modules/quickCommerce/config/socket.js');
+        await initQCSocket(rootIo);
+    }
+    if (!getIO()) logger.warn('Workers running without socket emits');
+} catch (err) {
+    logger.error(`Socket emitter failed to start: ${err.message}`);
+}
+
 // Each module starts its worker on import and exports nothing, so these are
 // side-effect imports by design. Awaited together so a failure in one is reported
 // rather than swallowed as an unhandled rejection.
