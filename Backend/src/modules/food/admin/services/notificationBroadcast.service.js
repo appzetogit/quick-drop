@@ -8,6 +8,7 @@ import { FoodNotification } from '../../../../core/notifications/models/notifica
 import { createInboxNotifications } from '../../../../core/notifications/notification.service.js';
 import { notifyOwnersSafely } from '../../../../core/notifications/firebase.service.js';
 import { getIO, rooms } from '../../../../config/socket.js';
+import { logger } from '../../../../utils/logger.js';
 
 const TARGET_TYPE_MAP = {
     ALL: 'ALL',
@@ -251,12 +252,20 @@ export const createBroadcastNotification = async ({ body = {}, adminId } = {}) =
         )
     });
 
-    await notifyOwnersSafely(
-        resolvedTargets.map((target) => ({
-            ownerType: target.ownerType,
-            ownerId: target.ownerId
-        })),
-        {
+    /*
+     * Pushes go out in the background. Sending ~375 of them one by one took
+     * 60-70 s, the admin panel gives up at 30 s, and the admin saw "failed" for a
+     * broadcast that was actually delivered (13 Dec) -- inviting a second send.
+     * The broadcast and every inbox entry are saved above, so the reply can say
+     * it is sending; the pushes finish on their own.
+     */
+    const pushTargets = resolvedTargets.map((target) => ({
+        ownerType: target.ownerType,
+        ownerId: target.ownerId
+    }));
+    setImmediate(() => {
+        const startedAt = Date.now();
+        notifyOwnersSafely(pushTargets, {
             title,
             body: message,
             data: {
@@ -264,12 +273,19 @@ export const createBroadcastNotification = async ({ body = {}, adminId } = {}) =
                 broadcastId: String(broadcast._id),
                 link
             }
+        })
+            .then(() => logger.info(`Broadcast ${broadcast._id}: pushes sent to ${pushTargets.length} in ${Math.round((Date.now() - startedAt) / 1000)}s`))
+            .catch((err) => logger.error(`Broadcast ${broadcast._id}: push sending failed: ${err.message}`));
+        try {
+            emitRealtimeNotifications(resolvedTargets, broadcast);
+        } catch (err) {
+            logger.error(`Broadcast ${broadcast._id}: realtime emit failed: ${err.message}`);
         }
-    );
-
-    emitRealtimeNotifications(resolvedTargets, broadcast);
+    });
 
     return {
+        sending: true,
+        recipients: resolvedTargets.length,
         broadcast,
         targetPreview: resolvedTargets.slice(0, 10)
     };
@@ -279,7 +295,10 @@ export const getBroadcastNotifications = async ({ page = 1, limit = 10 } = {}) =
     const { skip, ...meta } = paginationMeta({ page, limit });
 
     const [items, total] = await Promise.all([
+        // Without the recipient list: it held every customer (3+ MB per page)
+        // and the table only shows targetCount.
         BroadcastNotification.find({})
+            .select('-targets -targetIds')
             .sort({ createdAt: -1 })
             .skip(skip)
             .limit(meta.limit)

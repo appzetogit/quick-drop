@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BellRing, Loader2, Search, Send, Trash2 } from "lucide-react";
 import { adminAPI } from "@food/api";
+import { toast } from "sonner";
 import TablePagination, { usePagination, SCROLL_TABLE_CLASS, STICKY_THEAD_CLASS } from "@food/components/admin/TablePagination";
 
 const TARGET_OPTIONS = [
@@ -159,7 +160,7 @@ export default function NotificationBroadcast() {
 
     try {
       setSubmitting(true);
-      await adminAPI.createBroadcastNotification({
+      const res = await adminAPI.createBroadcastNotification({
         title: form.title.trim(),
         message: form.message.trim(),
         targetType: form.targetType,
@@ -181,7 +182,17 @@ export default function NotificationBroadcast() {
       setSelectedRecipients([]);
       setSearch("");
       window.dispatchEvent(new Event("adminBroadcastUpdated"));
+      const count = res?.data?.data?.recipients;
+      // The pushes go out in the background (about a minute for every customer),
+      // so say it is sending rather than leave the admin guessing.
+      toast.success(
+        count
+          ? `Notification is being sent to ${count} recipients. Don't send it again.`
+          : "Notification is being sent. Don't send it again."
+      );
       await loadHistory();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Could not send the notification. Check the list below before trying again.");
     } finally {
       setSubmitting(false);
     }
