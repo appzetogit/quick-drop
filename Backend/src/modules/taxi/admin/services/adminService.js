@@ -6093,7 +6093,21 @@ const vehicleIdsPricedInZone = async (zoneId) => {
   return new Set(rows.map((row) => String(row.vehicle_type)).filter(Boolean));
 };
 
-export const listPublicVehicleCatalog = async (appModuleId = null, { zoneId = null } = {}) => {
+export const listPublicVehicleCatalog = async (rawAppModuleId = null, { zoneId = null } = {}) => {
+  /*
+   * Some app builds send the module's position (appModuleId=1, 2: its
+   * order_by) instead of its id, and the ObjectId cast threw a 500 every time.
+   * A number is looked up by order_by; anything else that is not an id is
+   * treated as "no module" rather than failing the whole list.
+   */
+  let appModuleId = rawAppModuleId ? String(rawAppModuleId).trim() : null;
+  if (appModuleId && !mongoose.Types.ObjectId.isValid(appModuleId)) {
+    const position = /^\d+$/.test(appModuleId) ? Number(appModuleId) : null;
+    const mod = position !== null
+      ? await TaxiAppModule.findOne({ order_by: position }).select('_id').lean()
+      : null;
+    appModuleId = mod ? String(mod._id) : null;
+  }
   // The zone is part of the key: one shared slot would let the first zone
   // asked answer for every other one, which is the same bug the per-module
   // key already fixed once.

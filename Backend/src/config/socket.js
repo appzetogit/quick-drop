@@ -519,6 +519,37 @@ export const initSocket = async (server) => {
 };
 
 /**
+ * Socket.IO for a process with no HTTP server: the BullMQ workers.
+ *
+ * Dispatch retries, admin alerts and other worker jobs emit to rider, restaurant
+ * and admin rooms, but the workers never called initSocket, so every one of those
+ * emits hit getIO() === null and was dropped ("Socket.IO not initialized", 100+
+ * times a day): a re-offered order only reached a rider whose push notifications
+ * worked. A detached Server on the same Redis adapter fixes that -- its broadcasts
+ * are published to Redis and the API process delivers them to the connected
+ * sockets. It accepts no connections of its own.
+ */
+export const initSocketEmitter = async () => {
+    if (io) return io;
+    if (!config.redisEnabled || !config.redisUrl) {
+        logger.warn('Socket emitter not started: Redis is off, so worker emits cannot reach the API');
+        return null;
+    }
+    const { createAdapter } = await import('@socket.io/redis-adapter');
+    const { createClient } = await import('redis');
+    const pubClient = createClient({ url: config.redisUrl });
+    const subClient = pubClient.duplicate();
+    pubClient.on('error', (err) => logger.error(`Socket emitter Redis pub client: ${err.message}`));
+    subClient.on('error', (err) => logger.error(`Socket emitter Redis sub client: ${err.message}`));
+    await Promise.all([pubClient.connect(), subClient.connect()]);
+    const emitter = new Server();
+    emitter.adapter(createAdapter(pubClient, subClient));
+    io = emitter;
+    logger.info('Socket emitter ready: worker emits go to the API through Redis');
+    return io;
+};
+
+/**
  * Returns the initialized Socket.IO instance.
  * @returns {Server | null}
  */
