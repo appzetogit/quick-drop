@@ -5,6 +5,7 @@ import { FoodOrder, FoodSettings } from '../models/order.model.js';
 // import { paymentSnapshotFromOrder } from './foodOrderPayment.service.js';
 import { logger } from '../../../../utils/logger.js';
 import { FoodUser } from '../../../../core/users/user.model.js';
+import { rememberOrderAddress } from '../../../../core/users/rememberOrderAddress.js';
 import { FoodRestaurant } from '../../restaurant/models/restaurant.model.js';
 import { FoodDeliveryPartner } from '../../delivery/models/deliveryPartner.model.js';
 import { FoodZone } from '../../admin/models/zone.model.js';
@@ -561,6 +562,7 @@ export async function createOrder(userId, dto) {
 
       await order.save();
       alertOrderEvent(order, { module: 'food', storeName: restaurant.restaurantName });
+      void rememberOrderAddress(userId, order);
     } catch (err) {
       /*
        * The other half of debiting first: if the save fails, the debit is

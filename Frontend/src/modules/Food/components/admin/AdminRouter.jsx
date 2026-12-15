@@ -72,6 +72,7 @@ const DeliveryBoyViewMap = lazy(() => import("@food/pages/admin/restaurant/Deliv
 const RestaurantsList = lazy(() => import("@food/pages/admin/restaurant/RestaurantsList"));
 const AddRestaurant = lazy(() => import("@food/pages/admin/restaurant/AddRestaurant"));
 const JoiningRequest = lazy(() => import("@food/pages/admin/restaurant/JoiningRequest"));
+const RejectedRestaurants = lazy(() => import("@food/pages/admin/restaurant/RejectedRestaurants"));
 const RestaurantCommission = lazy(() => import("@food/pages/admin/restaurant/RestaurantCommission"));
 const MonetizationMode = lazy(() => import("@food/pages/admin/settings/MonetizationMode"));
 const RestaurantFreebieOffers = lazy(() => import("@food/pages/admin/restaurant/RestaurantFreebieOffers"));
@@ -219,6 +220,7 @@ const SELLER_PAGES = [
   ["add", AddRestaurant],
   ["edit/:id", EditRestaurant],
   ["joining-request", JoiningRequest],
+  ["rejected", RejectedRestaurants],
   ["commission", RestaurantCommission],
   ["monetization-mode", MonetizationMode],
   ["free-item-offers", RestaurantFreebieOffers],
