@@ -9,7 +9,7 @@ import {
 } from '../../shared/commissionSchedule.js';
 import mongoose from 'mongoose';
 import { FoodRestaurant } from '../../restaurant/models/restaurant.model.js';
-import { buildRestaurantPayoutBreakdown } from '../../shared/restaurantPayout.js';
+import { buildRestaurantPayoutBreakdown, packagingGstOf } from '../../shared/restaurantPayout.js';
 
 export const MONETIZATION_MODES = Object.freeze({ COMMISSION: 'commission', PLAN: 'plan' });
 
@@ -384,6 +384,8 @@ export async function createInitialTransaction(order) {
      * change does not rewrite orders already placed.
      */
     let restaurantGstPassThrough = 0;
+    // The GST inside its packing charge goes with it, so it gets the whole charge it set.
+    let restaurantPackagingGst = 0;
     try {
         const restaurant = await FoodRestaurant.findById(order.restaurantId)
             .select('gstPayout gstRegistered gstNumber')
@@ -391,11 +393,13 @@ export async function createInitialTransaction(order) {
         const { effectiveGstPayout, PAY_FOOD_GST_TO_ALL_RESTAURANTS } = await import('../../restaurant/services/gstPayout.service.js');
         if (restaurant && (PAY_FOOD_GST_TO_ALL_RESTAURANTS || effectiveGstPayout(restaurant) === 'restaurant')) {
             restaurantGstPassThrough = Number(buildRestaurantPayoutBreakdown(order).gstOnFood) || 0;
+            restaurantPackagingGst = packagingGstOf(order);
         }
     } catch {
         restaurantGstPassThrough = 0;
+        restaurantPackagingGst = 0;
     }
-    restaurantNet += restaurantGstPassThrough;
+    restaurantNet += restaurantGstPassThrough + restaurantPackagingGst;
 
     /*
      * Finite and rounded, but NOT floored at zero.
@@ -470,7 +474,8 @@ export async function createInitialTransaction(order) {
             riderTotalPayout: riderTotalPayout,
             platformNetProfit: platformNetProfit,
             taxAmount: tax,
-            restaurantGstPassThrough: Math.round(restaurantGstPassThrough * 100) / 100
+            restaurantGstPassThrough: Math.round(restaurantGstPassThrough * 100) / 100,
+            restaurantPackagingGst
         },
         gateway: {
             razorpayOrderId: order.payment?.razorpay?.orderId,

@@ -18,7 +18,9 @@ import { effectiveGstPayout, PAY_FOOD_GST_TO_ALL_RESTAURANTS } from './gstPayout
  */
 const round2 = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 100) / 100;
 function restaurantSideOfOrder(tx, order) {
-    const b = buildRestaurantPayoutBreakdown(order || {});
+    const b = buildRestaurantPayoutBreakdown(order || {}, {
+        packagingGstPaid: Number(tx?.amounts?.restaurantPackagingGst) || 0,
+    });
     return {
         foodValue: b.taxableFoodValue,
         // The food as listed on the order (its items' total), what the order

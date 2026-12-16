@@ -91,6 +91,8 @@ const foodTransactionSchema = new mongoose.Schema({
         restaurantShare: { type: Number, required: true },
         // GST on the food paid to a GST-registered restaurant, inside restaurantShare.
         restaurantGstPassThrough: { type: Number, default: 0 },
+        // GST inside the restaurant's own packing charge, paid to it as well; also inside restaurantShare.
+        restaurantPackagingGst: { type: Number, default: 0 },
         restaurantCommission: { type: Number, required: true, min: 0 },
         riderShare: { type: Number, required: true, min: 0 },
         riderDeliveryFeeShare: { type: Number, default: 0, min: 0 },

@@ -59,7 +59,10 @@ export const toSalesRow = (order, transaction, restaurantName = '', gatewayFee =
         ? num(pricing.subtotal) - withoutTax
         : withoutTax * num(pricing.gstRate) / 100;
     const keepsPackaging = !pricing.packagingMode || pricing.packagingMode === 'RESTAURANT';
-    const packing = keepsPackaging ? num(pricing.netPackagingFee ?? pricing.packagingFee) : 0;
+    // Net of GST, plus that GST on orders where it was paid to the restaurant too.
+    const packing = keepsPackaging
+        ? num(pricing.netPackagingFee ?? pricing.packagingFee) + num(amounts?.restaurantPackagingGst)
+        : 0;
 
     const tip = num(pricing.tip);
     const riderPay = amounts ? num(amounts.riderTotalPayout ?? amounts.riderShare) : null;
