@@ -1,6 +1,8 @@
 import { ValidationError } from '../../../../core/auth/errors.js';
 import { FoodOrder } from '../../orders/models/order.model.js';
 import { FoodTransaction } from '../../orders/models/foodTransaction.model.js';
+import { OrderGatewayFee } from '../../orders/models/orderGatewayFee.model.js';
+import { paidThroughGateway } from './gatewayFees.service.js';
 import { FoodRestaurant } from '../../restaurant/models/restaurant.model.js';
 
 /**
@@ -13,7 +15,9 @@ import { FoodRestaurant } from '../../restaurant/models/restaurant.model.js';
  * counted the delivery fee as earning without the rider's pay, so it read about
  * double the real profit.
  *
- * The Razorpay fee is not stored anywhere yet, so profit here is before it.
+ * The Razorpay fee is what Razorpay itself reports (gatewayFees.service.js). It
+ * arrives up to half an hour after delivery; until then the order is marked
+ * `feePending` and its profit is before the fee.
  */
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -43,7 +47,7 @@ const receivedAs = (order) => {
     return method ? 'Online' : '';
 };
 
-export const toSalesRow = (order, transaction, restaurantName = '') => {
+export const toSalesRow = (order, transaction, restaurantName = '', gatewayFee = null) => {
     const pricing = order?.pricing || {};
     const bill = pricing.bill || {};
     const amounts = transaction?.amounts || null;
@@ -61,6 +65,8 @@ export const toSalesRow = (order, transaction, restaurantName = '') => {
     const riderPay = amounts ? num(amounts.riderTotalPayout ?? amounts.riderShare) : null;
     const payVendor = amounts ? num(amounts.restaurantShare) : null;
     const profit = amounts ? num(amounts.platformNetProfit) : null;
+    const feePending = !gatewayFee && paidThroughGateway(order.payment);
+    const fee = num(gatewayFee?.fee);
 
     return {
         orderId: order.orderId || String(order._id),
@@ -69,6 +75,8 @@ export const toSalesRow = (order, transaction, restaurantName = '') => {
         restaurantId: String(order.restaurantId || ''),
         billAmount: money(pricing.total),
         receivedAs: receivedAs(order),
+        // What reaches the platform: the bill, less Razorpay's cut when it was online.
+        received: feePending ? null : money(num(pricing.total) - fee),
         vendorBill: money(pricing.subtotal),
         withoutTax: money(withoutTax),
         tax: money(foodTax),
@@ -84,15 +92,17 @@ export const toSalesRow = (order, transaction, restaurantName = '') => {
         // The tip is inside the rider's payout and was never the platform's.
         earningBeforeRider: profit === null ? null : money(profit + riderPay - tip),
         riderPay: riderPay === null ? null : money(riderPay),
-        profit: profit === null ? null : money(profit),
+        razorpayFee: feePending ? null : money(fee),
+        feePending,
+        profit: profit === null ? null : money(profit - fee),
         // No ledger row: the order is listed, but has no payout or profit to show.
         missingLedger: !amounts,
     };
 };
 
 const TOTAL_FIELDS = [
-    'billAmount', 'vendorBill', 'withoutTax', 'tax', 'commission', 'payout', 'packing', 'payVendor',
-    'delivery', 'platformFee', 'platformGst', 'discount', 'earningBeforeRider', 'riderPay', 'profit',
+    'billAmount', 'received', 'vendorBill', 'withoutTax', 'tax', 'commission', 'payout', 'packing', 'payVendor',
+    'delivery', 'platformFee', 'platformGst', 'discount', 'earningBeforeRider', 'riderPay', 'razorpayFee', 'profit',
 ];
 
 export const totalSalesRows = (rows) => Object.fromEntries(
@@ -109,19 +119,26 @@ export async function getSalesRegister(query = {}) {
         orderStatus: 'delivered',
         createdAt: { $gte: from, $lt: to },
     })
-        .select('orderId createdAt restaurantId pricing payment.method payment.status')
+        .select('orderId createdAt restaurantId pricing payment.method payment.status payment.razorpay.paymentId')
         .sort({ createdAt: 1 })
         .lean();
 
-    const [transactions, restaurants] = await Promise.all([
+    const [transactions, restaurants, fees] = await Promise.all([
         FoodTransaction.find({ orderId: { $in: orders.map((o) => o._id) } }).select('orderId amounts').lean(),
         FoodRestaurant.find({ _id: { $in: orders.map((o) => o.restaurantId) } }).select('restaurantName').lean(),
+        OrderGatewayFee.find({ orderId: { $in: orders.map((o) => o._id) } }).select('orderId fee').lean(),
     ]);
     const ledger = new Map(transactions.map((t) => [String(t.orderId), t]));
+    const feeOf = new Map(fees.map((f) => [String(f.orderId), f]));
     const names = new Map(restaurants.map((r) => [String(r._id), r.restaurantName]));
 
     const rows = orders.map((order) =>
-        toSalesRow(order, ledger.get(String(order._id)), names.get(String(order.restaurantId))));
+        toSalesRow(
+            order,
+            ledger.get(String(order._id)),
+            names.get(String(order.restaurantId)),
+            feeOf.get(String(order._id)),
+        ));
 
     return { rows, totals: totalSalesRows(rows) };
 }
