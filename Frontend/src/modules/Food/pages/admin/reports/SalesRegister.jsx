@@ -6,7 +6,8 @@ import TablePagination, { usePagination, SCROLL_TABLE_CLASS, STICKY_THEAD_CLASS 
 
 /**
  * Delivered orders in the layout of the sales sheet operations kept by hand,
- * with two columns it lacked: rider pay and the profit left after it.
+ * with two columns it lacked: rider pay, and the profit left after it and the
+ * Razorpay fee.
  */
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
@@ -18,6 +19,7 @@ const COLUMNS = [
   { key: "orderId", label: "Bill No" },
   { key: "billAmount", label: "Bill Amount", sum: true },
   { key: "receivedAs", label: "Received As" },
+  { key: "received", label: "Received Amount", sum: true },
   { key: "vendorBill", label: "Vendor Bill Amt", sum: true },
   { key: "withoutTax", label: "Without Tax", sum: true },
   { key: "tax", label: "Tax", sum: true },
@@ -31,6 +33,7 @@ const COLUMNS = [
   { key: "discount", label: "Discount", sum: true },
   { key: "earningBeforeRider", label: "Earning Before Rider Pay", sum: true },
   { key: "riderPay", label: "Rider Pay", sum: true },
+  { key: "razorpayFee", label: "Razorpay Fee", sum: true },
   { key: "profit", label: "Actual Profit", sum: true },
 ]
 
@@ -95,6 +98,7 @@ export default function SalesRegister() {
     [filtered],
   )
   const missing = filtered.filter((r) => r.missingLedger).length
+  const feePending = filtered.filter((r) => r.feePending).length
   const pagination = usePagination(filtered, { storageKey: "sales-register", defaultPageSize: 25, resetOn: [range, activeVendor, search] })
 
   const download = async () => {
@@ -128,6 +132,7 @@ export default function SalesRegister() {
     ["Bill amount", `₹${rupees(totals.billAmount)}`],
     ["Pay vendors", `₹${rupees(totals.payVendor)}`],
     ["Rider pay", `₹${rupees(totals.riderPay)}`],
+    ["Razorpay fees", `₹${rupees(totals.razorpayFee)}`],
     ["Actual profit", `₹${rupees(totals.profit)}`],
   ]
 
@@ -179,7 +184,7 @@ export default function SalesRegister() {
           </label>
         </div>
 
-        <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
+        <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           {cards.map(([label, value]) => (
             <div key={label} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
               <p className="text-xs text-slate-500">{label}</p>
@@ -189,7 +194,12 @@ export default function SalesRegister() {
         </div>
 
         <p className="mb-3 text-xs text-slate-500">
-          Actual profit is after rider pay, but before Razorpay charges, which are not recorded yet.
+          Actual profit is after rider pay and Razorpay fees.
+          {feePending > 0 && (
+            <span className="ml-1 font-medium text-amber-700">
+              Razorpay fee not available yet for {feePending} order{feePending > 1 ? "s" : ""}; profit there is before the fee.
+            </span>
+          )}
           {missing > 0 && (
             <span className="ml-1 font-medium text-amber-700">
               {missing} order{missing > 1 ? "s have" : " has"} no payout record and show{missing > 1 ? "" : "s"} “—”; {missing > 1 ? "they are" : "it is"} left out of the pay and profit totals.

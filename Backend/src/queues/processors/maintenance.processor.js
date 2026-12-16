@@ -42,6 +42,17 @@ export const processMaintenanceJob = async (job) => {
         }
     }
 
+    if (type === 'GATEWAY_FEE_SYNC') {
+        try {
+            const { syncGatewayFees } = await import('../../modules/food/admin/services/gatewayFees.service.js');
+            const s = await syncGatewayFees();
+            if (s.saved > 0) logger.info(`[BullMQ:maintenance] GATEWAY_FEE_SYNC stored ${s.saved} fee(s)`);
+        } catch (err) {
+            logger.error(`[BullMQ:maintenance] GATEWAY_FEE_SYNC failed: ${err.message}`);
+            throw err;
+        }
+    }
+
     if (type === 'RESTAURANT_AUTO_REOPEN') {
         try {
             const { reopenRestaurantsAtOpeningTime } = await import('../../modules/food/restaurant/services/restaurantAutoReopen.service.js');

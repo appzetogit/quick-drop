@@ -86,6 +86,17 @@ const startMaintenanceWorker = async () => {
         }
     );
 
+    // Razorpay fees (every 30 minutes): look up what Razorpay charged on newly
+    // delivered online orders, for the sales register. Reads only.
+    await maintenanceQueue.add(
+        'GATEWAY_FEE_SYNC',
+        { type: 'GATEWAY_FEE_SYNC' },
+        {
+            repeat: { pattern: '*/30 * * * *' },
+            jobId: 'gateway_fee_sync_job'
+        }
+    );
+
     // 6. Manual-assign expiry moved to the API process (server.js), which has the
     //    socket server its hand-back needs. Drop the repeatable this worker used to
     //    register, so Redis stops scheduling it.
