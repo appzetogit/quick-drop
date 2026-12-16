@@ -202,6 +202,7 @@ const PAGE_RULES = [
   ["/delivery-emergency-help", "delivery"],
   ["/delivery-partners", "delivery"],
   ["/transaction-report", "reports"],
+  ["/sales-register", "reports"],
   ["/order-report", "reports"],
   ["/tax-report", "reports"],
   ["/food-sale-report", "reports"],

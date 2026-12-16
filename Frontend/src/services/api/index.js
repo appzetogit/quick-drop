@@ -1122,6 +1122,12 @@ export const adminAPI = {
       params: { page: 1, limit: 1000, ...params },
       contextModule: "admin",
     }),
+  /** Delivered orders in the client's sales-sheet layout. from/to: YYYY-MM-DD (India). */
+  getSalesRegister: (params = {}) =>
+    apiClient.get("/food/admin/reports/sales-register", {
+      params,
+      contextModule: "admin",
+    }),
   getTaxReport: (params = {}) =>
     apiClient.get("/food/admin/reports/tax", {
       params: { page: 1, limit: 1000, ...params },

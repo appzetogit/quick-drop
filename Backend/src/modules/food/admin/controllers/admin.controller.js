@@ -196,6 +196,16 @@ export async function getTransactionReport(req, res, next) {
     }
 }
 
+export async function getSalesRegister(req, res, next) {
+    try {
+        const { getSalesRegister: loadSalesRegister } = await import('../services/salesRegister.service.js');
+        const data = await loadSalesRegister(req.query || {});
+        res.status(200).json({ success: true, message: 'Sales register fetched successfully', data });
+    } catch (error) {
+        next(error);
+    }
+}
+
 export async function getTaxReport(req, res, next) {
     try {
         const data = await adminService.getTaxReport(req.query || {});
