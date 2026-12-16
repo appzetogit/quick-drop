@@ -210,6 +210,7 @@ export const PATH_RESOURCE_RULES = {
   '/admin/food/safety-emergency-reports': 'support',
   
   '/admin/food/transaction-report': 'reports',
+  '/admin/food/sales-register': 'reports',
   '/admin/food/order-report/regular': 'reports',
   '/admin/food/tax-report': 'reports',
   '/admin/food/food-sale-report': 'reports',
