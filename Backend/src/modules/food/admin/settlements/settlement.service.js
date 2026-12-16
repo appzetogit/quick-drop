@@ -110,7 +110,10 @@ const settlementNoOf = (w, restaurantId) =>
 /** One delivered order as a settlement bill line, from its ledger row. */
 export function billLine(order, tx) {
     const gstPaid = Number(tx?.amounts?.restaurantGstPassThrough) || 0;
-    const b = buildRestaurantPayoutBreakdown(order || {}, { gstPaidToRestaurant: gstPaid });
+    const b = buildRestaurantPayoutBreakdown(order || {}, {
+        gstPaidToRestaurant: gstPaid,
+        packagingGstPaid: Number(tx?.amounts?.restaurantPackagingGst) || 0,
+    });
     const basic = round2(b.taxableFoodValue);
     const packing = round2(b.packagingCharge);
     const gst = round2(b.gstOnFood);

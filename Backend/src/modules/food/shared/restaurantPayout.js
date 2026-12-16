@@ -47,6 +47,24 @@ const finite = (value, fallback = 0) => {
 };
 
 /**
+ * The GST inside the restaurant's own packing charge, when its prices include
+ * GST: Rs 0.71 of a Rs 15 charge. 0 when the tax was added on top, or when the
+ * platform set the charge and keeps it. Worked out on the charge left after any
+ * coupon, so a discount is never mistaken for tax.
+ */
+export function packagingGstOf(order) {
+    const pricing = order?.pricing || {};
+    const mode = String(pricing.packagingMode || '');
+    if (mode !== '' && mode !== 'RESTAURANT') return 0;
+    const listed = finite(pricing.packagingFee);
+    const net = finite(pricing.netPackagingFee, listed);
+    const netBeforeDiscount = finite(pricing.bill?.netPackagingFeeBeforeDiscount, net);
+    const taxInside = round2(listed - netBeforeDiscount);
+    if (pricing.pricesIncludeGst !== true || taxInside <= 0) return 0;
+    return Math.min(taxInside, round2(net * finite(pricing.gstRate) / 100));
+}
+
+/**
  * One order's payout breakdown.
  *
  * @param {object} order                          the stored order
@@ -55,8 +73,10 @@ const finite = (value, fallback = 0) => {
  *   What a coupon the RESTAURANT created took off this order. The platform's
  *   own coupons cost the restaurant nothing and must not appear here -- see
  *   resolveRestaurantFundedDiscounts.
+ * @param {number} [options.packagingGstPaid]
+ *   The GST in the packing charge that was paid out too, from the ledger row.
  */
-export function buildRestaurantPayoutBreakdown(order, { restaurantFundedDiscount = 0, gstPaidToRestaurant = 0 } = {}) {
+export function buildRestaurantPayoutBreakdown(order, { restaurantFundedDiscount = 0, gstPaidToRestaurant = 0, packagingGstPaid = 0 } = {}) {
     const pricing = order?.pricing || {};
 
     const subTotal = round2(finite(pricing.subtotal));
@@ -109,7 +129,9 @@ export function buildRestaurantPayoutBreakdown(order, { restaurantFundedDiscount
     const packagingMode = String(pricing.packagingMode || '');
     const packagingIsRestaurants = packagingMode === '' || packagingMode === 'RESTAURANT';
     const netPackagingFee = round2(finite(pricing.netPackagingFee, finite(pricing.packagingFee)));
-    const packagingCharge = packagingIsRestaurants ? netPackagingFee : 0;
+    const packagingCharge = packagingIsRestaurants
+        ? round2(netPackagingFee + Math.max(0, finite(packagingGstPaid)))
+        : 0;
 
     const commissionAmount = round2(finite(pricing.restaurantCommission));
     // Shown as a percentage only when it reads as one: a flat-fee commission,
@@ -210,9 +232,12 @@ async function resolveGstPaidToRestaurant(orders = []) {
     try {
         const { FoodTransaction } = await import('../orders/models/foodTransaction.model.js');
         const rows = await FoodTransaction.find({ orderId: { $in: ids }, 'amounts.restaurantGstPassThrough': { $gt: 0 } })
-            .select('orderId amounts.restaurantGstPassThrough')
+            .select('orderId amounts.restaurantGstPassThrough amounts.restaurantPackagingGst')
             .lean();
-        return new Map(rows.map((r) => [String(r.orderId), Number(r.amounts?.restaurantGstPassThrough) || 0]));
+        return new Map(rows.map((r) => [String(r.orderId), {
+            food: Number(r.amounts?.restaurantGstPassThrough) || 0,
+            packaging: Number(r.amounts?.restaurantPackagingGst) || 0,
+        }]));
     } catch {
         return new Map();
     }
@@ -229,7 +254,8 @@ export async function attachRestaurantPayout(orders = []) {
         const key = String(order._id || order.orderMongoId || '');
         order.restaurantPayout = buildRestaurantPayoutBreakdown(order, {
             restaurantFundedDiscount: funded.get(key) || 0,
-            gstPaidToRestaurant: gstPaid.get(key) || 0,
+            gstPaidToRestaurant: gstPaid.get(key)?.food || 0,
+            packagingGstPaid: gstPaid.get(key)?.packaging || 0,
         });
     }
     return list;
