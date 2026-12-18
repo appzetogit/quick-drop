@@ -30,7 +30,7 @@ describe("order page", () => {
     fakeServer({ "GET /food/orders/O1": { order: order() } })
     renderOrder("/order/orders/O1?placed=1")
     expect(await screen.findByText("Order placed!")).toBeInTheDocument()
-    expect(screen.getByRole("heading", { name: "Accepted by restaurant" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Accepted by the restaurant" })).toBeInTheDocument()
     expect(screen.getByText("2 × Kombucha")).toBeInTheDocument()
     expect(screen.getByText("₹366")).toBeInTheDocument()
     expect(screen.getByText(/Flat 1, MG Road, Palampur/)).toBeInTheDocument()

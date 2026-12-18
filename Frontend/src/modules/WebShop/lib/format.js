@@ -14,18 +14,23 @@ export const imageUrl = (v) => {
 const STATUS = {
   pending_payment: { label: "Awaiting payment", tone: "warn" },
   created: { label: "Order placed", tone: "info" },
-  confirmed: { label: "Accepted by restaurant", tone: "info" },
+  confirmed: { label: "Accepted by the {store}", tone: "info" },
   preparing: { label: "Being prepared", tone: "info" },
   ready_for_pickup: { label: "Ready for pickup", tone: "info" },
-  reached_pickup: { label: "Rider at the restaurant", tone: "info" },
+  reached_pickup: { label: "Rider at the {store}", tone: "info" },
   picked_up: { label: "On the way", tone: "info" },
   reached_drop: { label: "Rider has arrived", tone: "info" },
   delivered: { label: "Delivered", tone: "good" },
   cancelled_by_user: { label: "Cancelled by you", tone: "bad" },
-  cancelled_by_restaurant: { label: "Cancelled by restaurant", tone: "bad" },
+  cancelled_by_restaurant: { label: "Cancelled by the {store}", tone: "bad" },
   cancelled_by_admin: { label: "Cancelled", tone: "bad" },
 }
-export const orderStatus = (s) => STATUS[s] || { label: String(s || "").replace(/_/g, " ") || "Unknown", tone: "info" }
+/** Status label; `store` is "restaurant" for food and "store" for daily needs. */
+export const orderStatus = (s, store = "restaurant") => {
+  const hit = STATUS[s]
+  if (!hit) return { label: String(s || "").replace(/_/g, " ") || "Unknown", tone: "info" }
+  return { ...hit, label: hit.label.replace("{store}", store) }
+}
 
 /** The steps of a food order, in order, for the tracking timeline. */
 export const ORDER_STEPS = [

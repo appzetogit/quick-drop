@@ -2,7 +2,8 @@ import { Navigate, Route, Routes } from "react-router-dom"
 import Shell from "./components/Shell"
 import FoodHome from "./food/FoodHome"
 import RestaurantPage from "./food/RestaurantPage"
-import Checkout from "./food/Checkout"
+import Checkout, { CheckoutPage, DAILY_CHECKOUT } from "./food/Checkout"
+import DailyHome from "./dailyneeds/DailyHome"
 import Orders from "./account/Orders"
 import OrderDetail from "./account/OrderDetail"
 import Account from "./account/Account"
@@ -24,7 +25,9 @@ export default function WebShopApp() {
         <Route path="orders" element={<Orders />} />
         <Route path="orders/:id" element={<OrderDetail />} />
         <Route path="account" element={<Account />} />
-        <Route path="daily-needs/*" element={<ComingSoon moduleKey="dailyneeds" />} />
+        <Route path="daily-needs" element={<DailyHome />} />
+        <Route path="daily-needs/checkout" element={<CheckoutPage config={DAILY_CHECKOUT} />} />
+        <Route path="daily-needs/*" element={<Navigate to="/order/daily-needs" replace />} />
         <Route path="medical/*" element={<ComingSoon moduleKey="medical" />} />
         <Route path="rides/*" element={<ComingSoon moduleKey="rides" />} />
         <Route path="parcel/*" element={<ComingSoon moduleKey="parcel" />} />

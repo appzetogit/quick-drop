@@ -14,6 +14,7 @@ import CartPanel from "./CartPanel"
 import { toOrderItems } from "./menu"
 
 const TIPS = [0, 20, 30, 50]
+const EMPTY_CART = { store: null, lines: [] }
 
 const BILL_ROWS = [
   ["subtotal", "Item total"],
@@ -24,6 +25,61 @@ const BILL_ROWS = [
   ["tax", "Taxes"],
   ["tip", "Rider tip"],
 ]
+
+/** Per-module checkout settings. Food is the default (and what its tests cover). */
+export const FOOD_CHECKOUT = {
+  module: "food",
+  cartKey: "food",
+  api: "/food",
+  walletPath: "/food/user/wallet",
+  feePath: "/food/admin/fee-settings/public",
+  browsePath: "/order/food",
+  browseLabel: "Browse restaurants",
+  emptyText: "Add dishes from a restaurant to check out.",
+  storeNoun: "restaurant",
+  noteLabel: "Note for the restaurant",
+  notePlaceholder: "e.g. less spicy",
+  tips: true,
+  cutlery: true,
+  slots: false,
+}
+
+export const DAILY_CHECKOUT = {
+  module: "dailyneeds",
+  cartKey: "dailyneeds",
+  api: "/qc",
+  walletPath: "/qc/user/wallet",
+  feePath: "/qc/admin/fee-settings/public",
+  browsePath: "/order/daily-needs",
+  browseLabel: "Shop daily needs",
+  emptyText: "Add groceries and essentials to check out.",
+  storeNoun: "store",
+  noteLabel: "Note for the store",
+  notePlaceholder: "e.g. ripe bananas please",
+  tips: false,
+  cutlery: false,
+  slots: true,
+  // The pricing endpoint reads the drop point from deliveryAddress.location.
+  sendDeliveryAddress: true,
+}
+
+/**
+ * Delivery windows for a scheduled quick-commerce order, as the app offers
+ * them: hourly, starting two hours out, until 9 pm today. ASAP is the default.
+ */
+export function deliverySlots(now = new Date()) {
+  const slots = []
+  const start = new Date(now)
+  start.setMinutes(0, 0, 0)
+  start.setHours(start.getHours() + 2)
+  for (const t = new Date(start); t.getHours() < 21 && t.getDate() === now.getDate(); t.setHours(t.getHours() + 1)) {
+    const end = new Date(t)
+    end.setHours(end.getHours() + 1)
+    const fmt = (d) => d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })
+    slots.push({ at: t.toISOString(), label: `${fmt(t)} – ${fmt(end)}` })
+  }
+  return slots
+}
 
 const newKey = () => (crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
 
@@ -42,10 +98,14 @@ function PayOption({ value, current, onSelect, icon: Icon, title, note, disabled
 }
 
 export default function Checkout() {
+  return <CheckoutPage config={FOOD_CHECKOUT} />
+}
+
+export function CheckoutPage({ config }) {
   const navigate = useNavigate()
   const { signedIn } = useSession()
   const signIn = useSignIn()
-  const cart = useCartStore((s) => s.carts.food) || { store: null, lines: [] }
+  const cart = useCartStore((s) => s.carts[config.cartKey]) || EMPTY_CART
   const clearCart = useCartStore((s) => s.clear)
   const loc = useLocationStore()
   const saved = useSavedAddresses(signedIn)
@@ -57,6 +117,8 @@ export default function Checkout() {
   const [note, setNote] = useState("")
   const [cutlery, setCutlery] = useState(false)
   const [pay, setPay] = useState("razorpay")
+  const [slot, setSlot] = useState("")
+  const slots = useMemo(() => (config.slots ? deliverySlots() : []), [config.slots])
   const [pricing, setPricing] = useState(null)
   const [pricingState, setPricingState] = useState({ loading: false, error: "" })
   const [placing, setPlacing] = useState(false)
@@ -76,9 +138,9 @@ export default function Checkout() {
 
   useEffect(() => {
     if (!signedIn) return
-    api("/food/user/wallet").then((d) => setWallet(Number(d?.wallet?.balance ?? d?.balance ?? 0))).catch(() => setWallet(null))
-    api("/food/admin/fee-settings/public", { auth: false }).then((d) => setCodLimit(Number(d?.codOrderLimit) || null)).catch(() => {})
-  }, [signedIn])
+    api(config.walletPath).then((d) => setWallet(Number(d?.wallet?.balance ?? d?.balance ?? 0))).catch(() => setWallet(null))
+    api(config.feePath, { auth: false }).then((d) => setCodLimit(Number((d?.feeSettings || d)?.codOrderLimit) || null)).catch(() => {})
+  }, [signedIn, config.walletPath, config.feePath])
 
   const items = useMemo(() => toOrderItems(cart.lines), [cart.lines])
 
@@ -92,15 +154,18 @@ export default function Checkout() {
     const t = setTimeout(async () => {
       setPricingState({ loading: true, error: "" })
       try {
-        const d = await api("/food/orders/calculate", {
+        const orderAddress = toOrderAddress(address)
+        const d = await api(`${config.api}/orders/calculate`, {
           method: "POST",
           body: {
             items,
             restaurantId: cart.store.id,
-            address: toOrderAddress(address),
-            zoneId: loc.zoneId || undefined,
+            address: orderAddress,
+            ...(config.sendDeliveryAddress ? { deliveryAddress: { location: orderAddress.location } } : {}),
+            zoneId: (config.module === "food" ? loc.zoneId : undefined) || undefined,
             couponCode: couponCode || undefined,
-            tip: tip || undefined,
+            ...(config.tips && tip ? { tip } : {}),
+            ...(slot ? { scheduledAt: slot } : {}),
           },
         })
         if (alive) {
@@ -115,7 +180,7 @@ export default function Checkout() {
       alive = false
       clearTimeout(t)
     }
-  }, [signedIn, cart.store, items, address, loc.zoneId, couponCode, tip])
+  }, [signedIn, cart.store, items, address, loc.zoneId, couponCode, tip, slot, config])
 
   const total = Number(pricing?.total || 0)
   const deliverable = pricing?.serviceability?.deliverable !== false
@@ -136,9 +201,9 @@ export default function Checkout() {
     : null
 
   const done = (order) => {
-    clearCart("food")
+    clearCart(config.cartKey)
     idemKey.current = newKey()
-    navigate(`/order/orders/${order?._id || order?.id || order?.orderId}?placed=1`, { replace: true })
+    navigate(`/order/orders/${order?._id || order?.id || order?.orderId}?placed=1${config.module === "food" ? "" : `&m=${config.module}`}`, { replace: true })
   }
 
   const placeOrder = async () => {
@@ -147,12 +212,12 @@ export default function Checkout() {
     const point = addressLatLng(address)
     if (!point) return setError("This address has no map pin. Add it again with the pin on the map.")
     if (!pricing) return setError("We're still working out your bill. One moment.")
-    if (!deliverable) return setError(pricing?.serviceability?.reason || "This restaurant doesn't deliver to that address.")
+    if (!deliverable) return setError(pricing?.serviceability?.reason || `This ${config.storeNoun} doesn't deliver to that address.`)
     setPlacing(true)
     try {
       const user = storedUser() || {}
       const phone = address.phone || user.phone || ""
-      const d = await api("/food/orders", {
+      const d = await api(`${config.api}/orders`, {
         method: "POST",
         idempotencyKey: idemKey.current,
         body: {
@@ -175,11 +240,12 @@ export default function Checkout() {
             couponCode: couponCode || null,
           },
           couponCode: couponCode || undefined,
-          tip: tip || undefined,
+          ...(config.tips && tip ? { tip } : {}),
           note: note.trim() || undefined,
-          sendCutlery: cutlery,
+          ...(config.cutlery ? { sendCutlery: cutlery } : {}),
           paymentMethod: pay,
-          zoneId: loc.zoneId || undefined,
+          ...(config.module === "food" && loc.zoneId ? { zoneId: loc.zoneId } : {}),
+          ...(slot ? { scheduledAt: slot } : {}),
         },
       })
       const order = d?.order || d
@@ -200,7 +266,7 @@ export default function Checkout() {
         notes: { orderId: order?._id || "" },
         handler: async (resp) => {
           try {
-            await api("/food/orders/verify-payment", {
+            await api(`${config.api}/orders/verify-payment`, {
               method: "POST",
               idempotencyKey: `verify-${resp.razorpay_payment_id}`,
               body: {
@@ -229,7 +295,7 @@ export default function Checkout() {
   }
 
   if (!cart.lines.length) {
-    return <EmptyState icon={ShoppingBag} title="Your cart is empty" text="Add dishes from a restaurant to check out." action={<LinkButton to="/order/food">Browse restaurants</LinkButton>} />
+    return <EmptyState icon={ShoppingBag} title="Your cart is empty" text={config.emptyText} action={<LinkButton to={config.browsePath}>{config.browseLabel}</LinkButton>} />
   }
   if (!signedIn) {
     return (
@@ -297,7 +363,17 @@ export default function Checkout() {
             {couponMessage && <p className={cx("mt-2 text-sm", couponMessage.ok ? "text-emerald-700" : "text-red-600")} role="status">{couponMessage.text}</p>}
           </div>
 
-          <div>
+          {config.slots && (
+            <div>
+              <h2 className="mb-2 text-sm font-semibold">Delivery time</h2>
+              <select value={slot} onChange={(e) => setSlot(e.target.value)} aria-label="Delivery time" className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--ws-accent)] sm:w-80 dark:border-slate-600 dark:bg-slate-900">
+                <option value="">As soon as possible</option>
+                {slots.map((s) => <option key={s.at} value={s.at}>Today, {s.label}</option>)}
+              </select>
+            </div>
+          )}
+
+          {config.tips && <div>
             <h2 className="mb-2 text-sm font-semibold">Tip your rider</h2>
             <div className="flex flex-wrap gap-2">
               {TIPS.map((t) => (
@@ -306,16 +382,18 @@ export default function Checkout() {
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
 
           <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-            <label className="text-sm font-semibold">Note for the restaurant
-              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="e.g. less spicy" className="mt-2 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-[var(--ws-accent)] dark:border-slate-600 dark:bg-slate-900" />
+            <label className="text-sm font-semibold">{config.noteLabel}
+              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder={config.notePlaceholder} className="mt-2 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-[var(--ws-accent)] dark:border-slate-600 dark:bg-slate-900" />
             </label>
-            <label className="flex h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
-              <input type="checkbox" className="h-4 w-4 accent-[var(--ws-accent)]" checked={cutlery} onChange={(e) => setCutlery(e.target.checked)} />
-              Send cutlery
-            </label>
+            {config.cutlery && (
+              <label className="flex h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" className="h-4 w-4 accent-[var(--ws-accent)]" checked={cutlery} onChange={(e) => setCutlery(e.target.checked)} />
+                Send cutlery
+              </label>
+            )}
           </div>
         </Card>
 
@@ -330,7 +408,7 @@ export default function Checkout() {
 
       {/* Summary */}
       <aside className="space-y-4 lg:sticky lg:top-36 lg:self-start">
-        <CartPanel checkout={false} title="Order summary" />
+        <CartPanel module={config.cartKey} checkout={false} title="Order summary" />
         <Card className="p-5" data-testid="bill">
           <h2 className="mb-3 text-lg font-semibold">Bill details</h2>
           {pricingState.loading && !pricing ? (
@@ -342,7 +420,7 @@ export default function Checkout() {
           ) : pricing ? (
             <dl className="space-y-2 text-sm">
               {BILL_ROWS.map(([k, label]) => {
-                const v = Number(k === "tip" ? tip : pricing[k])
+                const v = Number(k === "tip" ? (config.tips ? tip : 0) : pricing[k])
                 if (!v && k !== "subtotal" && k !== "deliveryFee") return null
                 return (
                   <div key={k} className="flex justify-between">
@@ -365,7 +443,7 @@ export default function Checkout() {
           ) : null}
           {pricing && !deliverable && (
             <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200" role="alert">
-              {pricing.serviceability?.reason || "This restaurant doesn't deliver to that address."}
+              {pricing.serviceability?.reason || `This ${config.storeNoun} doesn't deliver to that address.`}
             </p>
           )}
           {error && <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-200" role="alert">{error}</p>}

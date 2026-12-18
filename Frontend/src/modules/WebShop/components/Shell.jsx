@@ -114,11 +114,16 @@ function ModuleTabs({ services, className = "" }) {
   )
 }
 
-function CartButton() {
-  const cart = useCartStore((s) => s.carts.food)
+/** The cart of the module being browsed (each module keeps its own). */
+const CART_OF = { food: { key: "food", path: "/order/food/checkout" }, dailyneeds: { key: "dailyneeds", path: "/order/daily-needs/checkout" } }
+const cartFor = (mod) => CART_OF[mod.key] || CART_OF.food
+
+function CartButton({ mod }) {
+  const { key, path } = cartFor(mod)
+  const cart = useCartStore((s) => s.carts[key])
   const n = cartCount(cart)
   return (
-    <Link to="/order/food/checkout" className="relative flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800" aria-label={`Cart, ${n} items`}>
+    <Link to={path} className="relative flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800" aria-label={`Cart, ${n} items`}>
       <ShoppingBag className="h-5 w-5" />
       <span className="hidden sm:inline">Cart</span>
       {n > 0 && (
@@ -160,7 +165,8 @@ export default function Shell() {
 
   const submitSearch = (e) => {
     e.preventDefault()
-    navigate(`/order/food${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`)
+    const base = mod.key === "dailyneeds" ? "/order/daily-needs" : "/order/food"
+    navigate(`${base}${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`)
   }
 
   return (
@@ -181,7 +187,7 @@ export default function Shell() {
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search restaurants or dishes"
+                placeholder={mod.key === "dailyneeds" ? "Search groceries and essentials" : "Search restaurants or dishes"}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none focus:border-[var(--ws-accent)] focus:bg-white focus:ring-2 focus:ring-[var(--ws-accent-soft)] dark:border-slate-700 dark:bg-slate-900"
               />
             </label>
@@ -193,7 +199,7 @@ export default function Shell() {
             <Link to="/order/orders" className="hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 lg:flex dark:text-slate-100 dark:hover:bg-slate-800">
               <Receipt className="h-5 w-5" /> Orders
             </Link>
-            <CartButton />
+            <CartButton mod={mod} />
             <div className="hidden md:block">
               <AccountMenu />
             </div>
@@ -224,7 +230,7 @@ export default function Shell() {
         {[
           { to: mod.path, label: "Home", icon: Home, end: false },
           { to: "/order/orders", label: "Orders", icon: Receipt },
-          { to: "/order/food/checkout", label: "Cart", icon: ShoppingBag },
+          { to: cartFor(mod).path, label: "Cart", icon: ShoppingBag },
           { to: "/order/account", label: "Account", icon: User },
         ].map(({ to, label, icon: Icon }) => (
           <NavLink key={label} to={to} className={({ isActive }) => cx("flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold", isActive ? "text-[var(--ws-accent)]" : "text-slate-500")}>

@@ -14,7 +14,7 @@ export const MODULES = [
     accent: "#FF7A00", accentInk: "#9A3F00", soft: "#FFF1E4", heroFrom: "#013B24", heroTo: "#025434", tagline: "Restaurants near you, delivered hot",
   },
   {
-    key: "dailyneeds", label: "Daily needs", path: "/order/daily-needs", icon: ShoppingBasket, service: "quick", ready: false,
+    key: "dailyneeds", label: "Daily needs", path: "/order/daily-needs", icon: ShoppingBasket, service: "quick", ready: true,
     accent: "#069291", accentInk: "#035756", soft: "#E6F5F5", heroFrom: "#033D3C", heroTo: "#04524F", tagline: "Groceries and essentials in minutes",
   },
   {

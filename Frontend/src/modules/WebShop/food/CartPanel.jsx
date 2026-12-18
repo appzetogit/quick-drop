@@ -5,8 +5,12 @@ import { rupees } from "../lib/format"
 import { cartCount, cartSubtotal, lineUnitPrice, useCartStore } from "../lib/stores"
 
 /** The cart as a side panel (restaurant page, checkout) on desktop. */
+const EMPTY = { store: null, lines: [] }
+const STORE_PATH = { food: (id) => `/order/food/r/${id}`, dailyneeds: () => "/order/daily-needs" }
+const CHECKOUT_PATH = { food: "/order/food/checkout", dailyneeds: "/order/daily-needs/checkout" }
+
 export default function CartPanel({ module = "food", checkout = true, title = "Your cart" }) {
-  const cart = useCartStore((s) => s.carts[module]) || { store: null, lines: [] }
+  const cart = useCartStore((s) => s.carts[module]) || EMPTY
   const setQty = useCartStore((s) => s.setQty)
   const n = cartCount(cart)
 
@@ -16,21 +20,21 @@ export default function CartPanel({ module = "food", checkout = true, title = "Y
       {n === 0 ? (
         <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-slate-500">
           <ShoppingBag className="h-8 w-8 text-slate-300" />
-          Your cart is empty. Add dishes to get started.
+          Your cart is empty. Add {module === "food" ? "dishes" : "items"} to get started.
         </div>
       ) : (
         <>
           <p className="mb-4 text-sm text-slate-500">
-            from <Link className="font-semibold text-[var(--ws-accent-ink)] hover:underline" to={`/order/food/r/${cart.store.id}`}>{cart.store.name}</Link>
+            from <Link className="font-semibold text-[var(--ws-accent-ink)] hover:underline" to={(STORE_PATH[module] || STORE_PATH.food)(cart.store.id)}>{cart.store.name}</Link>
           </p>
           <ul className="space-y-4">
             {cart.lines.map((l) => (
               <li key={l.key} className="flex items-start gap-3" data-testid="cart-line">
-                <VegMark veg={l.isVeg} className="mt-1" />
+                {module === "food" && <VegMark veg={l.isVeg} className="mt-1" />}
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium leading-snug">{l.name}</p>
-                  {(l.variantName || l.addons?.length > 0) && (
-                    <p className="text-xs text-slate-500">{[l.variantName, ...(l.addons || []).map((a) => a.name)].filter(Boolean).join(" · ")}</p>
+                  {(l.variantName || l.packSize || l.addons?.length > 0) && (
+                    <p className="text-xs text-slate-500">{[l.variantName || l.packSize, ...(l.addons || []).map((a) => a.name)].filter(Boolean).join(" · ")}</p>
                   )}
                   <p className="mt-1 text-sm font-semibold">{rupees(lineUnitPrice(l) * l.qty)}</p>
                 </div>
@@ -43,7 +47,7 @@ export default function CartPanel({ module = "food", checkout = true, title = "Y
             <span className="font-semibold">{rupees(cartSubtotal(cart))}</span>
           </div>
           {checkout && (
-            <LinkButton to="/order/food/checkout" size="lg" className="mt-4 w-full" data-testid="cart-checkout">Checkout</LinkButton>
+            <LinkButton to={CHECKOUT_PATH[module] || CHECKOUT_PATH.food} size="lg" className="mt-4 w-full" data-testid="cart-checkout">Checkout</LinkButton>
           )}
         </>
       )}

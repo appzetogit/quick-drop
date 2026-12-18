@@ -5,7 +5,7 @@ import { api, errorText } from "../lib/api"
 import { ORDER_STEPS, dateTime, isActiveOrder, isCancelled, orderStatus, orderStepIndex, rupees } from "../lib/format"
 import { addressLine } from "../lib/geo"
 import { Badge, Button, Card, ErrorState, Modal, Skeleton, VegMark, cx } from "../components/ui"
-import { orderNumber, restaurantOf } from "./Orders"
+import { orderModule, orderNumber, restaurantOf } from "./Orders"
 
 const POLL_MS = 15000
 const CANCELLABLE = new Set(["created", "confirmed"])
@@ -32,6 +32,8 @@ function Timeline({ status }) {
 export default function OrderDetail() {
   const { id } = useParams()
   const [params] = useSearchParams()
+  const m = params.get("m") || "food"
+  const mod = orderModule(m)
   const [state, setState] = useState({ loading: true, error: "", order: null })
   const [otp, setOtp] = useState("")
   const [cancelOpen, setCancelOpen] = useState(false)
@@ -41,7 +43,7 @@ export default function OrderDetail() {
   const load = async (quiet = false) => {
     if (!quiet) setState((s) => ({ ...s, loading: true, error: "" }))
     try {
-      const d = await api(`/food/orders/${id}`)
+      const d = await api(`${mod.api}/orders/${id}`)
       setState({ loading: false, error: "", order: d?.order || d })
     } catch (e) {
       if (!quiet) setState({ loading: false, error: errorText(e), order: null })
@@ -51,7 +53,7 @@ export default function OrderDetail() {
   useEffect(() => {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id])
+  }, [id, m])
 
   const status = state.order?.orderStatus
   const active = isActiveOrder(status)
@@ -67,14 +69,14 @@ export default function OrderDetail() {
   // The delivery code the customer reads to the rider.
   useEffect(() => {
     if (!["picked_up", "reached_drop"].includes(status)) return
-    api(`/food/orders/${id}/drop-otp`).then((d) => setOtp(String(d?.otp || d?.dropOtp || ""))).catch(() => {})
+    api(`${mod.api}/orders/${id}/drop-otp`).then((d) => setOtp(String(d?.otp || d?.dropOtp || ""))).catch(() => {})
   }, [status, id])
 
   const cancel = async () => {
     setCancelling(true)
     setCancelError("")
     try {
-      await api(`/food/orders/${id}/cancel`, { method: "PATCH", body: { reason: "Cancelled by customer from the website" } })
+      await api(`${mod.api}/orders/${id}/cancel`, { method: "PATCH", body: { reason: "Cancelled by customer from the website" } })
       setCancelOpen(false)
       load(true)
     } catch (e) {
@@ -88,14 +90,14 @@ export default function OrderDetail() {
   if (state.error) return <div className="mx-auto max-w-3xl"><ErrorState text={state.error} onRetry={() => load()} /></div>
 
   const o = state.order
-  const s = orderStatus(status)
+  const s = orderStatus(status, mod.store.toLowerCase())
   const r = restaurantOf(o)
   const rider = o?.dispatch?.deliveryPartnerId && typeof o.dispatch.deliveryPartnerId === "object" ? o.dispatch.deliveryPartnerId : null
   const p = o?.pricing || {}
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <Link to="/order/orders" className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white">
+      <Link to={m === "food" ? "/order/orders" : `/order/orders?m=${m}`} className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white">
         <ArrowLeft className="h-4 w-4" /> My orders
       </Link>
 
@@ -104,7 +106,7 @@ export default function OrderDetail() {
           <CheckCircle2 className="h-6 w-6 shrink-0" />
           <div>
             <p className="font-semibold">Order placed!</p>
-            <p className="text-sm text-white/85">We'll keep this page updated as your food is prepared and delivered.</p>
+            <p className="text-sm text-white/85">We'll keep this page updated as your order is prepared and delivered.</p>
           </div>
         </div>
       )}
@@ -196,7 +198,7 @@ export default function OrderDetail() {
           </div>
         }
       >
-        {cancelError ? <p className="text-sm text-red-600" role="alert">{cancelError}</p> : <p className="text-sm text-slate-600 dark:text-slate-300">The restaurant may already be preparing it.</p>}
+        {cancelError ? <p className="text-sm text-red-600" role="alert">{cancelError}</p> : <p className="text-sm text-slate-600 dark:text-slate-300">The {mod.store.toLowerCase()} may already be preparing it.</p>}
       </Modal>
     </div>
   )
