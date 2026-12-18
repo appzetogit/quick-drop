@@ -330,6 +330,8 @@ router.patch('/delivery/:id/reject', inZone, adminController.rejectDeliveryPartn
 router.patch('/delivery/:id/capabilities', inZone, adminController.updateDeliveryPartnerCapabilities);
 // Section, services and vehicle, corrected after sign-up.
 router.patch('/delivery/:id/vehicle', inZone, adminController.updateDeliveryPartnerVehicle);
+// Name, contact, address, ID numbers, payout details and document photos.
+router.patch('/delivery/:id/details', inZone, adminController.updateDeliveryPartnerDetails);
 router.delete('/delivery/partners/:id', inZone, adminController.deactivateDeliveryPartner);
 
 // ----- Zones -----

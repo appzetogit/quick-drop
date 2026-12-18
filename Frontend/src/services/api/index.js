@@ -672,6 +672,9 @@ export const adminAPI = {
   /** Section, services and vehicle, corrected after sign-up. */
   updateDeliveryPartnerVehicle: (id, body) =>
     apiClient.patch(`/food/admin/delivery/${String(id)}/vehicle`, body ?? {}, { contextModule: "admin" }),
+  /** Name, contact, address, ID numbers, payout details and document photos. */
+  updateDeliveryPartnerDetails: (id, body) =>
+    apiClient.patch(`/food/admin/delivery/${String(id)}/details`, body ?? {}, { contextModule: "admin" }),
   updateDeliveryPartnerCapabilities: (id, serviceCapabilities) =>
     apiClient.patch(
       `/food/admin/delivery/${String(id)}/capabilities`,

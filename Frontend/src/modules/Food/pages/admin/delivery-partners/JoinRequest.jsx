@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@food/components/ui/dialog"
 import { exportJoinRequestsToExcel, exportJoinRequestsToPDF } from "@food/components/admin/deliveryman/joinRequestExportUtils"
 import TablePagination, { usePagination, SCROLL_TABLE_CLASS, STICKY_THEAD_CLASS } from "@food/components/admin/TablePagination"
+import RiderDetailsEditor from "./RiderDetailsEditor"
 /**
  * What the applicant answered at onboarding, in words.
  *
@@ -718,6 +719,11 @@ export default function JoinRequest() {
           <div className="px-6 pb-6">
             {viewDetails ? (
               <div className="space-y-6 mt-4">
+                <RiderDetailsEditor
+                  key={viewDetails._id}
+                  partner={viewDetails}
+                  onSaved={() => { handleView(viewDetails); fetchJoinRequests() }}
+                />
                 {/* Profile Image & Basic Info */}
                 <div className="flex items-start gap-6 pb-6 border-b border-slate-200">
                   <div className="flex-shrink-0">

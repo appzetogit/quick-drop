@@ -1650,6 +1650,18 @@ export async function updateDeliveryPartnerVehicle(req, res, next) {
     }
 }
 
+export async function updateDeliveryPartnerDetails(req, res, next) {
+    try {
+        const partner = await adminService.updateDeliveryPartnerDetails(req.params.id, req.body || {});
+        if (!partner) {
+            return res.status(404).json({ success: false, message: 'Delivery partner not found' });
+        }
+        res.status(200).json({ success: true, message: 'Rider details updated', data: partner });
+    } catch (error) {
+        next(error);
+    }
+}
+
 export async function updateDeliveryPartnerCapabilities(req, res, next) {
     try {
         const partner = await adminService.updateDeliveryPartnerCapabilities(

@@ -4,6 +4,7 @@ import { adminAPI } from "@food/api"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@food/components/ui/dropdown-menu"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@food/components/ui/dialog"
 import VehicleServicesEditor from "./VehicleServicesEditor"
+import RiderDetailsEditor from "./RiderDetailsEditor"
 import { exportDeliverymenToExcel, exportDeliverymenToPDF } from "@food/components/admin/deliveryman/deliverymanExportUtils"
 import { toast } from "sonner"
 import { SCROLL_TABLE_CLASS, STICKY_THEAD_CLASS } from "@food/components/admin/TablePagination"
@@ -800,6 +801,11 @@ availableCashLimit: deliveryman.availableCashLimit || 0,
           <div className="px-6 pb-6">
             {viewDetails ? (
               <div className="space-y-6 mt-4">
+                <RiderDetailsEditor
+                  key={viewDetails._id}
+                  partner={viewDetails}
+                  onSaved={() => { handleView(viewDetails); fetchDeliverymen() }}
+                />
                 {/* Profile Image & Basic Info */}
                 <div className="flex items-start gap-6 pb-6 border-b border-slate-200">
                   <div className="flex-shrink-0">

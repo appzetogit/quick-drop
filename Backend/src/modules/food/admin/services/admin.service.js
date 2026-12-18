@@ -6,6 +6,7 @@ import { shouldAutoMark99, crossedInto99Cap } from '../../shared/ninetyNineStore
 import { resolveSeedOtherPriceForRestaurant } from '../../shared/otherPlatformSeed.service.js';
 import { getNinetyNineCap } from '../../shared/ninetyNineStoreCap.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
+import { logger } from '../../../../utils/logger.js';
 import { FoodRestaurant } from '../../restaurant/models/restaurant.model.js';
 import { FoodDeliveryPartner } from '../../delivery/models/deliveryPartner.model.js';
 import { DeliverySupportTicket } from '../../delivery/models/supportTicket.model.js';
@@ -5178,6 +5179,7 @@ export async function getDeliveryPartnerById(id) {
         ...partner,
         ...caps,
         email: partner.email || null,
+        upiId: partner.upiId || null,
         deliveryId,
         status: partner.status === 'rejected' ? 'blocked' : partner.status,
         profileImage: partner.profilePhoto ? { url: partner.profilePhoto } : null,
@@ -5604,6 +5606,108 @@ export async function updateDeliveryPartnerVehicle(id, body = {}) {
     }
     return { ...partner.toObject(), ...result, vehicleTypeName: vehicle.name };
 }
+
+/*
+ * A rider's own details, corrected by an admin after sign-up: name, contact,
+ * address, ID numbers, payout details and document photos. Vehicle and
+ * services have their own editor (updateDeliveryPartnerVehicle).
+ *
+ * Only fields present in the body change; an empty string clears an optional
+ * field. Payout changes start the same 24-hour withdrawal hold as when the
+ * rider changes them, so a wrong account cannot be paid out to straight away.
+ * The rider's daily-needs record (matched by driver link or phone) is kept in
+ * step for the fields it has.
+ */
+const RIDER_TEXT_FIELDS = ['name', 'email', 'phone', 'address', 'city', 'state', 'panNumber', 'aadharNumber', 'drivingLicenseNumber'];
+const RIDER_BANK_FIELDS = ['bankAccountHolderName', 'bankAccountNumber', 'bankIfscCode', 'bankName', 'upiId'];
+const RIDER_PHOTO_FIELDS = ['profilePhoto', 'aadharPhoto', 'panPhoto', 'drivingLicensePhoto'];
+
+const riderFieldRules = {
+    name: (v) => (v.length >= 2 ? null : 'Enter the rider\'s full name'),
+    email: (v) => (!v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? null : 'Enter a valid email address'),
+    phone: (v) => (/^\d{10}$/.test(v) ? null : 'Phone number must be 10 digits'),
+    panNumber: (v) => (!v || /^[A-Z]{5}\d{4}[A-Z]$/.test(v) ? null : 'PAN must look like ABCDE1234F'),
+    aadharNumber: (v) => (!v || /^\d{12}$/.test(v) ? null : 'Aadhaar number must be 12 digits'),
+    bankAccountNumber: (v) => (!v || /^\d{6,20}$/.test(v) ? null : 'Account number must be 6 to 20 digits'),
+    bankIfscCode: (v) => (!v || /^[A-Z]{4}0[A-Z0-9]{6}$/.test(v) ? null : 'IFSC must look like HDFC0001234'),
+    upiId: (v) => (!v || /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(v) ? null : 'Enter a valid UPI ID, like name@bank'),
+};
+
+const cleanRiderValue = (field, value) => {
+    let v = String(value ?? '').trim();
+    if (field === 'phone') v = v.replace(/\D/g, '').slice(-10);
+    if (field === 'aadharNumber' || field === 'bankAccountNumber') v = v.replace(/\s/g, '');
+    if (['panNumber', 'drivingLicenseNumber', 'bankIfscCode'].includes(field)) v = v.replace(/\s/g, '').toUpperCase();
+    if (field === 'email') v = v.toLowerCase();
+    return v;
+};
+
+const photoValue = (value) => {
+    const v = String(value ?? '').trim();
+    if (!v) return '';
+    if (!/^(https?:\/\/|\/uploads\/)/.test(v)) throw new ValidationError('Upload the photo again; that file link is not valid');
+    return v;
+};
+
+export async function updateDeliveryPartnerDetails(id, body = {}) {
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) return null;
+    const partner = await FoodDeliveryPartner.findById(id);
+    if (!partner) return null;
+    const oldPhone = String(partner.phone || '');
+
+    const changes = {};
+    for (const field of [...RIDER_TEXT_FIELDS, ...RIDER_BANK_FIELDS]) {
+        if (body[field] === undefined) continue;
+        const v = cleanRiderValue(field, body[field]);
+        const problem = riderFieldRules[field]?.(v);
+        if (problem) throw new ValidationError(problem);
+        if (field === 'name' || field === 'phone') {
+            if (!v) throw new ValidationError(field === 'name' ? 'Enter the rider\'s full name' : 'Phone number must be 10 digits');
+        }
+        changes[field] = v;
+    }
+    for (const field of RIDER_PHOTO_FIELDS) {
+        if (body[field] !== undefined) changes[field] = photoValue(body[field]);
+    }
+
+    if (changes.phone && changes.phone !== oldPhone.replace(/\D/g, '').slice(-10)) {
+        // The phone is how the rider signs in. A rider who also drives taxi signs
+        // in there with the same number, so it is changed from Taxi > Drivers.
+        if (partner.driverId) {
+            throw new ValidationError('This rider is linked to a taxi driver account. Change the phone number from Taxi > Drivers so both stay the same.');
+        }
+        const taken = await FoodDeliveryPartner.findOne({ _id: { $ne: partner._id }, phone: { $regex: `${changes.phone}$` } }).select('_id').lean();
+        if (taken) throw new ValidationError('Another rider already uses this phone number.');
+    } else {
+        delete changes.phone;
+    }
+
+    const bankChanged = RIDER_BANK_FIELDS.some((f) => changes[f] !== undefined && changes[f] !== String(partner[f] || ''));
+    for (const [field, v] of Object.entries(changes)) {
+        partner[field] = v === '' && field !== 'name' ? undefined : v;
+    }
+    if (bankChanged) partner.bankDetailsChangedAt = new Date();
+    await partner.save();
+
+    // Keep the daily-needs rider record in step (it has no ID or payout fields).
+    try {
+        const { FoodDeliveryPartner: QcRider } = await import('../../../quickCommerce/modules/food/delivery/models/deliveryPartner.model.js');
+        const last10 = oldPhone.replace(/\D/g, '').slice(-10);
+        const qc = (partner.driverId && await QcRider.findOne({ driverId: partner.driverId }))
+            || (last10 && await QcRider.findOne({ phone: { $regex: `${last10}$` } }));
+        if (qc) {
+            for (const field of ['name', 'email', 'phone', 'address', 'city', 'state']) {
+                if (changes[field] !== undefined) qc[field] = changes[field] === '' && field !== 'name' ? undefined : changes[field];
+            }
+            await qc.save();
+        }
+    } catch (err) {
+        logger.warn(`updateDeliveryPartnerDetails: daily-needs rider not updated for ${id}: ${err.message}`);
+    }
+
+    return partner.toObject();
+}
+
 
 export async function rejectDeliveryPartner(id, reason) {
     if (!id || !mongoose.Types.ObjectId.isValid(id)) return null;
