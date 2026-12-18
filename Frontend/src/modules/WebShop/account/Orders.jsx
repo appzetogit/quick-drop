@@ -4,6 +4,8 @@ import { ChevronRight, LockKeyhole, Receipt } from "lucide-react"
 import { api, errorText } from "../lib/api"
 import { dateTime, isActiveOrder, isCancelled, orderStatus, rupees } from "../lib/format"
 import { useSession, useSignIn } from "../lib/session"
+import { PHASE_LABEL, TONE } from "../rides/RidesHome"
+import { isScheduledLater, phaseOf } from "../rides/taxi"
 import { Badge, Button, Card, EmptyState, ErrorState, LinkButton, Skeleton } from "../components/ui"
 
 export const restaurantOf = (o) => (o?.restaurantId && typeof o.restaurantId === "object" ? o.restaurantId : null)
@@ -12,6 +14,8 @@ export const ORDER_MODULES = {
   food: { label: "Food", api: "/food", store: "Restaurant", shop: "/order/food", shopLabel: "Order food" },
   dailyneeds: { label: "Daily needs", api: "/qc", store: "Store", shop: "/order/daily-needs", shopLabel: "Shop daily needs", keep: (o) => !isMedicalOrder(o) },
   medical: { label: "Medical", api: "/qc", store: "Pharmacy", shop: "/order/medical", shopLabel: "Order medicines", keep: (o) => isMedicalOrder(o) },
+  rides: { label: "Rides", trip: "all", keep: (r) => String(r.serviceType || r.type || "ride") !== "parcel", shop: "/order/rides", shopLabel: "Book a ride" },
+  parcel: { label: "Parcels", trip: "parcels", shop: "/order/parcel", shopLabel: "Send a parcel" },
 }
 
 /**
@@ -35,8 +39,10 @@ export default function Orders() {
   const load = async (page = 1) => {
     setState((s) => ({ ...s, loading: true, error: "" }))
     try {
-      const d = await api(`${mod.api}/orders`, { query: { page, limit: 15 } })
-      const list = (d?.data || d?.orders || d?.docs || []).filter(mod.keep || (() => true))
+      const d = mod.trip
+        ? await api("/taxi/rides", { query: { category: mod.trip, page, limit: 15 } })
+        : await api(`${mod.api}/orders`, { query: { page, limit: 15 } })
+      const list = (mod.trip ? d?.results || [] : d?.data || d?.orders || d?.docs || []).filter(mod.keep || (() => true))
       setState((s) => ({
         loading: false,
         error: "",
@@ -61,7 +67,7 @@ export default function Orders() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">My orders</h1>
-      <div role="tablist" aria-label="Order type" className="flex gap-2">
+      <div role="tablist" aria-label="Order type" className="flex flex-wrap gap-2">
         {Object.entries(ORDER_MODULES).map(([key, info]) => (
           <button
             key={key}
@@ -83,7 +89,30 @@ export default function Orders() {
         <EmptyState icon={Receipt} title="No orders yet" text={`Your ${mod.label.toLowerCase()} orders will show up here.`} action={<LinkButton to={mod.shop}>{mod.shopLabel}</LinkButton>} />
       ) : (
         <ul className="space-y-3">
-          {state.list.map((o) => {
+          {mod.trip && state.list.map((r) => {
+            const id = String(r.rideId || r._id)
+            const phase = phaseOf(r)
+            const later = isScheduledLater(r) && phase === "searching"
+            return (
+              <li key={id}>
+                <Link to={`${mod.shop}?ride=${id}`} className="block rounded-[22px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ws-accent)]" data-testid="order-row">
+                  <Card className="flex items-center gap-4 p-4 transition hover:shadow-md sm:p-5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate font-semibold">{r.dropAddress || "Trip"}</span>
+                        <Badge tone={later ? "info" : TONE[phase]}>{later ? "Scheduled" : PHASE_LABEL[phase]}</Badge>
+                      </div>
+                      <p className="mt-1 line-clamp-1 text-sm text-slate-500">From {r.pickupAddress || "—"}</p>
+                      <p className="mt-1 text-xs text-slate-400">{later ? `Pickup ${dateTime(r.scheduledAt)}` : dateTime(r.createdAt)}{r.driver?.name ? ` · ${r.driver.name}` : ""}</p>
+                    </div>
+                    <span className="font-semibold">{rupees(r.fare)}</span>
+                    <ChevronRight className="h-5 w-5 text-slate-300" />
+                  </Card>
+                </Link>
+              </li>
+            )
+          })}
+          {!mod.trip && state.list.map((o) => {
             const s = orderStatus(o.orderStatus, mod.store.toLowerCase())
             const r = restaurantOf(o)
             return (

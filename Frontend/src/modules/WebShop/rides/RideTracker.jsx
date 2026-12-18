@@ -2,11 +2,11 @@ import { useEffect, useState } from "react"
 import { Bike, CheckCircle2, KeyRound, Loader2, Phone, Star, TrendingUp, XCircle } from "lucide-react"
 import { initRazorpayPayment } from "@food/utils/razorpay"
 import { api, errorText } from "../lib/api"
-import { rupees } from "../lib/format"
+import { dateTime, rupees } from "../lib/format"
 import { storedUser } from "../lib/session"
 import { Badge, Button, Card, Modal, cx } from "../components/ui"
 import RouteMap from "../components/RouteMap"
-import { CANCEL_REASONS, canBoost, canRate, isLive, needsOnlinePayment, phaseOf, toPoint } from "./taxi"
+import { CANCEL_REASONS, canBoost, canRate, isLive, isScheduledLater, needsOnlinePayment, phaseOf, toPoint } from "./taxi"
 
 const POLL_MS = 4000
 
@@ -141,7 +141,8 @@ export default function RideTracker({ id, parcel = false, onDone }) {
   }
 
   const phase = phaseOf(ride)
-  const head = HEADLINE[phase]
+  const later = phase === "searching" && isScheduledLater(ride)
+  const head = later ? { title: `Scheduled for ${dateTime(ride.scheduledAt)}`, tone: "info" } : HEADLINE[phase]
   const driver = ride.driver && typeof ride.driver === "object" ? ride.driver : null
   const pickup = toPoint(ride.pickupLocation)
   const drop = toPoint(ride.dropLocation)
@@ -156,13 +157,13 @@ export default function RideTracker({ id, parcel = false, onDone }) {
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-xl font-bold" data-testid="ride-phase">{head.title}</h2>
-              {phase === "searching" && <p className="text-sm text-slate-500">We're asking drivers near you. This usually takes under a minute.</p>}
+              {phase === "searching" && <p className="text-sm text-slate-500">{later ? "We'll match a driver before your pickup time. You can cancel any time before then." : "We're asking drivers near you. This usually takes under a minute."}</p>}
               {phase === "cancelled" && ride.cancellationReason && <p className="text-sm text-slate-500">{ride.cancellationReason}</p>}
             </div>
             <Badge tone={head.tone}>{parcel ? "Parcel" : "Ride"}</Badge>
           </div>
 
-          {phase === "searching" && (
+          {phase === "searching" && !later && (
             <div className="flex items-center gap-3">
               <span className="relative flex h-3 w-3"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--ws-accent)] opacity-75" /><span className="relative inline-flex h-3 w-3 rounded-full bg-[var(--ws-accent)]" /></span>
               <span className="text-sm text-slate-600">Searching</span>
@@ -191,10 +192,10 @@ export default function RideTracker({ id, parcel = false, onDone }) {
           <dl className="space-y-1 text-sm">
             <div className="flex gap-2"><dt className="w-14 shrink-0 text-slate-500">From</dt><dd>{ride.pickupAddress || "—"}</dd></div>
             <div className="flex gap-2"><dt className="w-14 shrink-0 text-slate-500">To</dt><dd>{ride.dropAddress || "—"}</dd></div>
-            <div className="flex gap-2"><dt className="w-14 shrink-0 text-slate-500">Fare</dt><dd className="font-semibold">{rupees(ride.fare)} <span className="font-normal text-slate-500">· {ride.paymentMethod === "online" ? "pay online" : "cash"}</span></dd></div>
+            <div className="flex gap-2"><dt className="w-14 shrink-0 text-slate-500">Fare</dt><dd className="font-semibold">{rupees(ride.fare)}{Number(ride.promo?.discountAmount ?? ride.promo?.discount_amount) > 0 && <span className="ml-1 font-normal text-emerald-700">(saved {rupees(ride.promo.discountAmount ?? ride.promo.discount_amount)})</span>} <span className="font-normal text-slate-500">· {ride.paymentMethod === "online" ? "pay online" : "cash"}</span></dd></div>
           </dl>
 
-          {canBoost(ride) && (
+          {canBoost(ride) && !later && (
             <Button variant="secondary" className="w-full" onClick={boost} loading={busy === "boost"}><TrendingUp className="h-4 w-4" /> Raise fare by {rupees(ride.bidStepAmount)} to find a driver faster</Button>
           )}
 

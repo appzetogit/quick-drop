@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from "react-router-dom"
 import { useLocationStore } from "../lib/stores"
 import { fakeServer, signIn } from "../test/server"
-import { canBoost, needsOnlinePayment, phaseOf, vehiclesFor } from "./taxi"
+import { canBoost, findTaxiZone, needsOnlinePayment, phaseOf, scheduleError, serviceLocationOf, vehiclesFor } from "./taxi"
 
 // Google Maps can't run here: the address box becomes two buttons that pick a
 // fixed place, and the map draws nothing.
@@ -308,5 +308,101 @@ describe("parcel page", () => {
     expect(await screen.findByText("Trip completed")).toBeInTheDocument()
     await waitFor(() => expect(screen.getByTestId("url")).toHaveTextContent("?ride=R9"))
     expect(screen.getByRole("button", { name: "Send another parcel" })).toBeInTheDocument()
+  })
+})
+
+describe("zones, scheduling and promos", () => {
+
+  const square = { _id: "Z1", active: true, status: "active", boundary_mode: "polygon", service_location_id: "SL1", coordinates: [{ lat: 32, lng: 76.4 }, { lat: 32, lng: 76.7 }, { lat: 32.3, lng: 76.7 }, { lat: 32.3, lng: 76.4 }] }
+  const zoneRoutes = (over = {}) =>
+    bookingRoutes({
+      "GET /taxi/admin/zones": { results: [square] },
+      "GET /taxi/promos/available": [{ _id: "P1", code: "FIRST50", discount_percentage: 50, maximum_discount_amount: 40 }],
+      "GET /taxi/rides": (_b, url) => ({ results: url.searchParams.get("category") === "scheduled" ? [ride({ rideId: "R5", scheduledAt: "2099-01-01T10:00:00Z", dropAddress: "Airport" })] : [] }),
+      ...over,
+    })
+
+  beforeEach(() => {
+    signIn()
+    useLocationStore.setState({ lat: 32.11, lng: 76.53, label: "Palampur", address: null })
+  })
+
+  it("finds the zone and its service location", () => {
+    expect(serviceLocationOf(findTaxiZone([square], { lat: 32.11, lng: 76.53 }))).toBe("SL1")
+    expect(findTaxiZone([square], { lat: 22.7, lng: 75.8 })).toBeNull()
+    expect(findTaxiZone([{ ...square, active: false }], { lat: 32.11, lng: 76.53 })).toBeNull()
+    const circle = { _id: "Z2", boundary_mode: "circle", circle_center: { lat: 32.1, lng: 76.5 }, circle_radius_meters: 5000, service_location_id: { _id: "SL2" } }
+    expect(serviceLocationOf(findTaxiZone([circle], { lat: 32.11, lng: 76.53 }))).toBe("SL2")
+  })
+
+  it("keeps scheduled times between 1 hour and 7 days ahead", () => {
+    const now = new Date(2026, 11, 18, 10, 0)
+    expect(scheduleError("2026-12-18T10:30", now)).toBe("Book at least 1 hour ahead.")
+    expect(scheduleError("2026-12-26T10:30", now)).toBe("You can book up to 7 days ahead.")
+    expect(scheduleError("2026-12-19T09:00", now)).toBe("")
+  })
+
+  it("applies a promo and schedules the ride with it", async () => {
+    const server = fakeServer(zoneRoutes({
+      "POST /taxi/promos/validate": (body) => ({ eligible: true, promo: { code: body.code }, breakdown: { fare_before_discount: 75, discount_amount: 37.5, fare_after_discount: 37.5 } }),
+      "POST /taxi/rides": { ride: { _id: "R7" } },
+      "GET /taxi/rides/R7": ride({ rideId: "R7", scheduledAt: "2099-01-01T10:00:00Z", fare: 37.5 }),
+    }))
+    renderAt("/order/rides", RidesHome)
+    expect(await screen.findByText("Upcoming rides")).toBeInTheDocument()
+    expect(screen.getByText("Airport")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("radio", { name: "Schedule" }))
+    const time = screen.getByLabelText("Pickup time")
+    const later = new Date(Date.now() + 3 * 3600 * 1000)
+    const p = (n) => String(n).padStart(2, "0")
+    const value = `${later.getFullYear()}-${p(later.getMonth() + 1)}-${p(later.getDate())}T${p(later.getHours())}:${p(later.getMinutes())}`
+    await userEvent.clear(time)
+    await userEvent.type(time, value)
+    await userEvent.click(screen.getByTestId("ride-pickup"))
+    await userEvent.click(screen.getByTestId("ride-drop"))
+    await userEvent.click(await screen.findByRole("radio", { name: "Sedan" }))
+    await userEvent.click(await screen.findByRole("button", { name: /FIRST50/ }))
+    expect(await screen.findByTestId("promo-applied")).toHaveTextContent("you save ₹37.50")
+    expect(server.find("POST", "/taxi/promos/validate")[0].body).toEqual({ code: "FIRST50", fare: 75, service_location_id: "SL1", transport_type: "taxi" })
+    expect(screen.getByTestId("book-ride")).toHaveTextContent("Schedule · ₹37.50")
+    await userEvent.click(screen.getByTestId("book-ride"))
+    expect(await screen.findByText(/^Scheduled for/)).toBeInTheDocument()
+    const [sent] = server.find("POST", "/taxi/rides")
+    expect(sent.body).toMatchObject({ service_location_id: "SL1", promo_code: "FIRST50", vehicleTypeId: "V2" })
+    expect(new Date(sent.body.scheduledAt).getTime()).toBe(new Date(value).getTime())
+    expect(server.find("POST", "/taxi/rides/quote")[0].body.service_location_id).toBe("SL1")
+  })
+
+  it("shows why a promo can't be used and drops it when the vehicle changes", async () => {
+    let ok = false
+    fakeServer(zoneRoutes({ "POST /taxi/promos/validate": () => (ok ? { eligible: true, breakdown: { discount_amount: 10, fare_after_discount: 65 } } : { eligible: false, message: "Minimum trip is ₹100" }) }))
+    renderAt("/order/rides", RidesHome)
+    await userEvent.click(screen.getByTestId("ride-pickup"))
+    await userEvent.click(screen.getByTestId("ride-drop"))
+    await userEvent.click(await screen.findByRole("radio", { name: "Sedan" }))
+    await userEvent.type(screen.getByLabelText("Promo code"), "big100{Enter}")
+    expect(await screen.findByText("Minimum trip is ₹100")).toBeInTheDocument()
+    ok = true
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }))
+    expect(await screen.findByTestId("promo-applied")).toHaveTextContent("BIG100")
+    await userEvent.click(screen.getByRole("radio", { name: "Bike" }))
+    await waitFor(() => expect(screen.queryByTestId("promo-applied")).not.toBeInTheDocument())
+  })
+
+  it("refuses a time too soon", async () => {
+    const server = fakeServer(zoneRoutes())
+    renderAt("/order/rides", RidesHome)
+    await userEvent.click(screen.getByRole("radio", { name: "Schedule" }))
+    const soon = new Date(Date.now() + 10 * 60 * 1000)
+    const p = (n) => String(n).padStart(2, "0")
+    const time = screen.getByLabelText("Pickup time")
+    await userEvent.clear(time)
+    await userEvent.type(time, `${soon.getFullYear()}-${p(soon.getMonth() + 1)}-${p(soon.getDate())}T${p(soon.getHours())}:${p(soon.getMinutes())}`)
+    await userEvent.click(screen.getByTestId("ride-pickup"))
+    await userEvent.click(screen.getByTestId("ride-drop"))
+    await userEvent.click(await screen.findByRole("radio", { name: "Bike" }))
+    await userEvent.click(screen.getByTestId("book-ride"))
+    expect(screen.getByRole("alert")).toHaveTextContent("Book at least 1 hour ahead.")
+    expect(server.find("POST", "/taxi/rides")).toHaveLength(0)
   })
 })

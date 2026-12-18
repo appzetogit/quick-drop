@@ -9,7 +9,7 @@ import { Button, Card, Spinner, cx } from "../components/ui"
 import PlaceInput from "../components/PlaceInput"
 import RouteMap from "../components/RouteMap"
 import RideTracker from "./RideTracker"
-import { PayChoice, RecentTrips, VehicleList, useCurrentTrip, useQuotes } from "./RidesHome"
+import { PayChoice, RecentTrips, VehicleList, useCurrentTrip, useQuotes, useTaxiZone } from "./RidesHome"
 import { activeGoodsTypes, activeSlots, rideId, toLngLat } from "./taxi"
 
 const field = "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--ws-accent)] dark:border-slate-600 dark:bg-slate-900"
@@ -59,7 +59,8 @@ export default function ParcelHome() {
   const slots = activeSlots(goodsType)
   useEffect(() => setSlotId(""), [goodsId])
 
-  const extra = useMemo(() => ({ goodsType, goodsTypeId: goodsId || undefined, weightSlotId: slotId || undefined }), [goodsType, goodsId, slotId])
+  const { serviceLocationId } = useTaxiZone(pickup)
+  const extra = useMemo(() => ({ goodsType, goodsTypeId: goodsId || undefined, weightSlotId: slotId || undefined, serviceLocationId: serviceLocationId || undefined }), [goodsType, goodsId, slotId, serviceLocationId])
   const { vehicles, quotes, loading, error: quoteError } = useQuotes({ pickup, drop, kind: "parcel", extra })
 
   useEffect(() => {
@@ -219,7 +220,7 @@ export default function ParcelHome() {
         </Card>
         <RouteMap pickup={pickup} drop={drop} center={near} className="h-[360px] lg:h-auto lg:min-h-[640px]" />
       </div>
-      {signedIn && <RecentTrips category="parcels" parcel />}
+      {signedIn && <RecentTrips category="parcels" parcel onOpen={trip.open} />}
     </div>
   )
 }

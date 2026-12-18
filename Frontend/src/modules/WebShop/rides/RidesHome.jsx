@@ -9,7 +9,20 @@ import { Badge, Button, Card, Skeleton, cx } from "../components/ui"
 import PlaceInput from "../components/PlaceInput"
 import RouteMap from "../components/RouteMap"
 import RideTracker from "./RideTracker"
-import { phaseOf, rideId, toLngLat, vehiclesFor } from "./taxi"
+import PromoBox from "./PromoBox"
+import { findTaxiZone, isScheduledLater, phaseOf, rideId, scheduleBounds, scheduleError, serviceLocationOf, toLngLat, vehiclesFor } from "./taxi"
+
+/** The taxi zone (and its service location) the pickup falls in. */
+export function useTaxiZone(pickup) {
+  const [zones, setZones] = useState([])
+  useEffect(() => {
+    api("/taxi/admin/zones", { auth: false })
+      .then((d) => setZones(d?.results || (Array.isArray(d) ? d : [])))
+      .catch(() => setZones([]))
+  }, [])
+  const zone = useMemo(() => findTaxiZone(zones, pickup), [zones, pickup?.lat, pickup?.lng]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { zone, serviceLocationId: serviceLocationOf(zone), loaded: zones.length > 0 }
+}
 
 /** Vehicles for a kind of trip, priced by the server for this pickup and drop. */
 export function useQuotes({ pickup, drop, kind, extra = {} }) {
@@ -43,6 +56,7 @@ export function useQuotes({ pickup, drop, kind, extra = {} }) {
         transport_type: kind === "parcel" ? "delivery" : "taxi",
         ...(extra.goodsTypeId ? { goodsTypeId: extra.goodsTypeId } : {}),
         ...(extra.weightSlotId ? { weightSlotId: extra.weightSlotId } : {}),
+        ...(extra.serviceLocationId ? { service_location_id: extra.serviceLocationId } : {}),
       },
     })
       .then((d) => alive && setState({ loading: false, error: "", quotes: Object.fromEntries((d?.quotes || []).map((q) => [String(q.vehicleTypeId), q])) }))
@@ -104,7 +118,10 @@ export function PayChoice({ value, onChange }) {
   )
 }
 
-export function RecentTrips({ category, parcel }) {
+export const PHASE_LABEL = { searching: "Finding driver", driver: "Driver coming", trip: "On trip", completed: "Completed", cancelled: "Cancelled" }
+export const TONE = { searching: "warn", driver: "info", trip: "accent", completed: "good", cancelled: "bad" }
+
+export function RecentTrips({ category, parcel, title, onOpen }) {
   const [list, setList] = useState(null)
   useEffect(() => {
     api("/taxi/rides", { query: { category, limit: 5 } }).then((d) => setList(d?.results || [])).catch(() => setList([]))
@@ -112,16 +129,18 @@ export function RecentTrips({ category, parcel }) {
   if (!list?.length) return null
   return (
     <Card className="p-5 sm:p-6">
-      <h2 className="mb-3 text-lg font-semibold">Your recent {parcel ? "deliveries" : "rides"}</h2>
+      <h2 className="mb-3 text-lg font-semibold">{title || `Your recent ${parcel ? "deliveries" : "rides"}`}</h2>
       <ul className="divide-y divide-slate-100 dark:divide-slate-800">
         {list.map((r) => (
-          <li key={r.rideId || r._id} className="flex items-center gap-3 py-3 text-sm">
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{r.dropAddress || "Trip"}</span>
-              <span className="block text-xs text-slate-500">{dateTime(r.createdAt)}</span>
-            </span>
-            <Badge tone={phaseOf(r) === "completed" ? "good" : phaseOf(r) === "cancelled" ? "bad" : "accent"}>{phaseOf(r)}</Badge>
-            <span className="w-16 text-right font-semibold">{rupees(r.fare)}</span>
+          <li key={r.rideId || r._id}>
+            <button type="button" onClick={() => onOpen?.(String(r.rideId || r._id))} className="flex w-full items-center gap-3 rounded-xl py-3 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800" data-testid="trip-row">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{r.dropAddress || "Trip"}</span>
+                <span className="block text-xs text-slate-500">{isScheduledLater(r) ? `Pickup ${dateTime(r.scheduledAt)}` : dateTime(r.createdAt)}</span>
+              </span>
+              <Badge tone={TONE[phaseOf(r)]}>{isScheduledLater(r) && phaseOf(r) === "searching" ? "Scheduled" : PHASE_LABEL[phaseOf(r)]}</Badge>
+              <span className="w-16 text-right font-semibold">{rupees(r.fare)}</span>
+            </button>
           </li>
         ))}
       </ul>
@@ -160,9 +179,16 @@ export default function RidesHome() {
   const [drop, setDrop] = useState(null)
   const [vehicleId, setVehicleId] = useState("")
   const [pay, setPay] = useState("cash")
+  const [when, setWhen] = useState("now")
+  const [at, setAt] = useState(() => scheduleBounds().min)
+  const [promo, setPromo] = useState(null)
   const [booking, setBooking] = useState(false)
   const [error, setError] = useState("")
-  const { vehicles, quotes, loading, error: quoteError } = useQuotes({ pickup, drop, kind: "ride" })
+  const { serviceLocationId } = useTaxiZone(pickup)
+  const quoteExtra = useMemo(() => ({ serviceLocationId: serviceLocationId || undefined }), [serviceLocationId])
+  const { vehicles, quotes, loading, error: quoteError } = useQuotes({ pickup, drop, kind: "ride", extra: quoteExtra })
+  const fare = vehicleId ? quotes[vehicleId]?.fare?.total : undefined
+  const bounds = scheduleBounds()
   const near = here.lat != null ? { lat: here.lat, lng: here.lng } : null
   const notHere = services?.taxi && (services.taxi.inZone === false || services.taxi.visible === false)
 
@@ -175,11 +201,27 @@ export default function RidesHome() {
     if (!signedIn) return signIn()
     if (!pickup || !drop) return setError("Choose where to be picked up and where you're going.")
     if (!vehicleId) return setError("Choose a vehicle.")
+    if (when === "later") {
+      const bad = scheduleError(at)
+      if (bad) return setError(bad)
+    }
     setBooking(true)
     try {
       const d = await api("/taxi/rides", {
         method: "POST",
-        body: { pickup: toLngLat(pickup), drop: toLngLat(drop), pickupAddress: pickup.address, dropAddress: drop.address, vehicleTypeId: vehicleId, paymentMethod: pay, serviceType: "ride", transport_type: "taxi" },
+        body: {
+          pickup: toLngLat(pickup),
+          drop: toLngLat(drop),
+          pickupAddress: pickup.address,
+          dropAddress: drop.address,
+          vehicleTypeId: vehicleId,
+          paymentMethod: pay,
+          serviceType: "ride",
+          transport_type: "taxi",
+          ...(serviceLocationId ? { service_location_id: serviceLocationId } : {}),
+          ...(promo && serviceLocationId ? { promo_code: promo.code } : {}),
+          ...(when === "later" ? { scheduledAt: new Date(at).toISOString() } : {}),
+        },
       })
       const id = rideId(d)
       if (!id) throw new Error("The ride was booked but couldn't be opened. Check your recent rides.")
@@ -199,6 +241,17 @@ export default function RidesHome() {
         <Card className="space-y-5 p-5 sm:p-6">
           <h1 className="text-2xl font-bold tracking-tight">Book a ride</h1>
           {notHere && <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">{services.taxi.disabledMessage || "Rides aren't available at your location yet."}</p>}
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="When">
+            {[["now", "Ride now"], ["later", "Schedule"]].map(([k, l]) => (
+              <button key={k} type="button" role="radio" aria-checked={when === k} onClick={() => setWhen(k)} className={cx("rounded-xl border px-3 py-2 text-sm font-semibold", when === k ? "border-[var(--ws-accent)] bg-[var(--ws-accent-soft)] text-[var(--ws-accent-ink)]" : "border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300")}>{l}</button>
+            ))}
+          </div>
+          {when === "later" && (
+            <label className="block text-sm font-semibold">Pickup date and time
+              <input type="datetime-local" value={at} min={bounds.min} max={bounds.max} onChange={(e) => setAt(e.target.value)} aria-label="Pickup time" className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm font-normal outline-none focus:border-[var(--ws-accent)] dark:border-slate-600 dark:bg-slate-900" />
+              <span className="mt-1 block text-xs font-normal text-slate-500">From 1 hour to 7 days ahead. A driver is matched before your pickup time.</span>
+            </label>
+          )}
           <PlaceInput label="Pickup" value={pickup} onChange={setPickup} placeholder="Where should we pick you up?" allowCurrent near={near} testId="ride-pickup" />
           <PlaceInput label="Drop" value={drop} onChange={setDrop} placeholder="Where are you going?" dot="bg-red-500" near={pickup || near} testId="ride-drop" />
 
@@ -213,18 +266,20 @@ export default function RidesHome() {
                 <PayChoice value={pay} onChange={setPay} />
                 {pay === "online" && <p className="mt-1 text-xs text-slate-500">You pay online, or from your wallet, when the trip ends.</p>}
               </div>
+              {signedIn && fare > 0 && <PromoBox fare={fare} serviceLocationId={serviceLocationId} applied={promo} onApplied={setPromo} />}
             </>
           )}
 
           {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
           <Button size="lg" className="w-full" onClick={book} loading={booking} disabled={!trip.checked || notHere} data-testid="book-ride">
-            {!signedIn ? "Sign in to book" : vehicleId && quotes[vehicleId]?.fare ? `Book · ${rupees(quotes[vehicleId].fare.total)}` : "Book ride"}
+            {!signedIn ? "Sign in to book" : fare > 0 ? `${when === "later" ? "Schedule" : "Book"} · ${rupees(promo ? promo.total : fare)}` : when === "later" ? "Schedule ride" : "Book ride"}
           </Button>
           <p className="text-center text-xs text-slate-500">Sending a package instead? <Link to="/order/parcel" className="font-semibold underline">Send a parcel</Link></p>
         </Card>
         <RouteMap pickup={pickup} drop={drop} center={near} className="h-[360px] lg:h-auto lg:min-h-[560px]" />
       </div>
-      {signedIn && <RecentTrips category="rides" />}
+      {signedIn && <RecentTrips category="scheduled" title="Upcoming rides" onOpen={trip.open} />}
+      {signedIn && <RecentTrips category="rides" onOpen={trip.open} />}
     </div>
   )
 }

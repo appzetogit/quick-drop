@@ -168,7 +168,9 @@ export const getDeliveryById = async ({ deliveryId, role, entityId }) => {
 };
 
 export const listDeliveriesForIdentity = async ({ role, entityId, limit }) => {
-  const rides = await listRideHistoryForIdentity({ role, entityId, limit });
+  // The history comes back as { results, pagination }, not an array.
+  const history = await listRideHistoryForIdentity({ role, entityId, limit });
+  const rides = Array.isArray(history) ? history : history?.results || [];
   return rides
     .filter((ride) => String(ride.serviceType || ride.type || 'ride').toLowerCase() === 'parcel')
     .map((ride) => ({

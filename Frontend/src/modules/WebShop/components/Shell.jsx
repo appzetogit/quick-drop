@@ -118,6 +118,9 @@ function ModuleTabs({ services, className = "" }) {
 const CART_OF = { food: { key: "food", path: "/order/food/checkout" }, dailyneeds: { key: "dailyneeds", path: "/order/daily-needs/checkout" } }
 const cartFor = (mod) => CART_OF[mod.key] || CART_OF.food
 
+/** Where a trip module's bottom-bar button goes in place of the cart. */
+const TRIPS = { rides: "/order/orders?m=rides", parcel: "/order/orders?m=parcel" }
+
 /** Modules that book trips rather than fill a cart show no cart button. */
 const NO_CART = new Set(["rides", "parcel", "services"])
 
@@ -234,7 +237,7 @@ export default function Shell() {
         {[
           { to: mod.path, label: "Home", icon: Home, end: false },
           { to: "/order/orders", label: "Orders", icon: Receipt },
-          { to: cartFor(mod).path, label: "Cart", icon: ShoppingBag },
+          TRIPS[mod.key] ? { to: TRIPS[mod.key], label: "Trips", icon: MapPin } : { to: cartFor(mod).path, label: "Cart", icon: ShoppingBag },
           { to: "/order/account", label: "Account", icon: User },
         ].map(({ to, label, icon: Icon }) => (
           <NavLink key={label} to={to} className={({ isActive }) => cx("flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold", isActive ? "text-[var(--ws-accent)]" : "text-slate-500")}>
