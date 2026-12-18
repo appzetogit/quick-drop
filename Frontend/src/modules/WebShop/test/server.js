@@ -12,7 +12,7 @@ export function fakeServer(routes) {
     const url = new URL(String(input))
     const path = url.pathname.replace(/^\/api\/v1/, "")
     const method = (init.method || "GET").toUpperCase()
-    const body = init.body ? JSON.parse(init.body) : undefined
+    const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body
     calls.push({ method, path, body, query: Object.fromEntries(url.searchParams), headers: init.headers || {} })
     const key = `${method} ${path}`
     const handler = routes[key]

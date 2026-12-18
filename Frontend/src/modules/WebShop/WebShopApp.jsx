@@ -4,6 +4,7 @@ import FoodHome from "./food/FoodHome"
 import RestaurantPage from "./food/RestaurantPage"
 import Checkout, { CheckoutPage, DAILY_CHECKOUT } from "./food/Checkout"
 import DailyHome from "./dailyneeds/DailyHome"
+import MedicalHome from "./medical/MedicalHome"
 import Orders from "./account/Orders"
 import OrderDetail from "./account/OrderDetail"
 import Account from "./account/Account"
@@ -28,7 +29,8 @@ export default function WebShopApp() {
         <Route path="daily-needs" element={<DailyHome />} />
         <Route path="daily-needs/checkout" element={<CheckoutPage config={DAILY_CHECKOUT} />} />
         <Route path="daily-needs/*" element={<Navigate to="/order/daily-needs" replace />} />
-        <Route path="medical/*" element={<ComingSoon moduleKey="medical" />} />
+        <Route path="medical" element={<MedicalHome />} />
+        <Route path="medical/*" element={<Navigate to="/order/medical" replace />} />
         <Route path="rides/*" element={<ComingSoon moduleKey="rides" />} />
         <Route path="parcel/*" element={<ComingSoon moduleKey="parcel" />} />
         <Route path="services/*" element={<ComingSoon moduleKey="services" />} />

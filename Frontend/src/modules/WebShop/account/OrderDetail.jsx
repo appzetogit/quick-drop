@@ -6,6 +6,7 @@ import { ORDER_STEPS, dateTime, isActiveOrder, isCancelled, orderStatus, orderSt
 import { addressLine } from "../lib/geo"
 import { Badge, Button, Card, ErrorState, Modal, Skeleton, VegMark, cx } from "../components/ui"
 import { orderModule, orderNumber, restaurantOf } from "./Orders"
+import PrescriptionPanel, { isPrescriptionOrder } from "../medical/PrescriptionPanel"
 
 const POLL_MS = 15000
 const CANCELLABLE = new Set(["created", "confirmed"])
@@ -123,7 +124,8 @@ export default function OrderDetail() {
               {isCancelled(status) ? <Badge tone="bad"><XCircle className="h-3.5 w-3.5" /> Cancelled</Badge> : active ? <Badge tone="accent">Live · updates automatically</Badge> : null}
             </div>
             {!isCancelled(status) && status !== "pending_payment" && <Timeline status={status} />}
-            {status === "pending_payment" && (
+            {isPrescriptionOrder(o) && <PrescriptionPanel order={o} onChanged={() => load(true)} />}
+            {status === "pending_payment" && !isPrescriptionOrder(o) && (
               <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
                 Payment wasn't completed for this order, so it wasn't sent to the restaurant. Any amount taken is refunded automatically.
               </p>
@@ -142,7 +144,7 @@ export default function OrderDetail() {
             )}
           </Card>
 
-          <Card className="p-6">
+          {(o?.items || []).length > 0 && <Card className="p-6">
             <h2 className="mb-4 text-lg font-semibold">Items</h2>
             <ul className="space-y-3">
               {(o?.items || []).map((i, n) => (
@@ -158,7 +160,7 @@ export default function OrderDetail() {
                 </li>
               ))}
             </ul>
-          </Card>
+          </Card>}
         </div>
 
         <aside className="space-y-4">

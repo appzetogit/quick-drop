@@ -10,8 +10,16 @@ export const restaurantOf = (o) => (o?.restaurantId && typeof o.restaurantId ===
 /** Which server holds a module's orders, and what a store is called there. */
 export const ORDER_MODULES = {
   food: { label: "Food", api: "/food", store: "Restaurant", shop: "/order/food", shopLabel: "Order food" },
-  dailyneeds: { label: "Daily needs", api: "/qc", store: "Store", shop: "/order/daily-needs", shopLabel: "Shop daily needs" },
+  dailyneeds: { label: "Daily needs", api: "/qc", store: "Store", shop: "/order/daily-needs", shopLabel: "Shop daily needs", keep: (o) => !isMedicalOrder(o) },
+  medical: { label: "Medical", api: "/qc", store: "Pharmacy", shop: "/order/medical", shopLabel: "Order medicines", keep: (o) => isMedicalOrder(o) },
 }
+
+/**
+ * Daily-needs and medical orders share one list on the server; a medical one
+ * carries a prescription (or its MED- number).
+ */
+export const isMedicalOrder = (o) =>
+  Boolean(o?.prescriptionOnly || o?.prescription?.required || /^MED-/i.test(String(o?.order_id || o?.orderId || "")))
 export const orderModule = (m) => ORDER_MODULES[m] || ORDER_MODULES.food
 
 export const orderNumber = (o) => o?.order_id || o?.orderId || String(o?._id || "").slice(-6).toUpperCase()
@@ -28,7 +36,7 @@ export default function Orders() {
     setState((s) => ({ ...s, loading: true, error: "" }))
     try {
       const d = await api(`${mod.api}/orders`, { query: { page, limit: 15 } })
-      const list = d?.data || d?.orders || d?.docs || []
+      const list = (d?.data || d?.orders || d?.docs || []).filter(mod.keep || (() => true))
       setState((s) => ({
         loading: false,
         error: "",

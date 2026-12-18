@@ -130,3 +130,29 @@ export const errorText = (err, fallback = "Something went wrong. Please try agai
   if (err instanceof TypeError) return "You appear to be offline. Check your connection."
   return err.message || fallback
 }
+
+/**
+ * Upload one file (multipart field "file") with the customer's token; resolves
+ * the stored file's URL. Used for prescriptions (image or PDF).
+ */
+export async function apiUpload(path, file) {
+  const form = new FormData()
+  form.append("file", file)
+  const send = (token) =>
+    fetch(`${apiBase()}${path}`, { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form })
+  let res = await send(getUserToken())
+  if (res.status === 401) {
+    const fresh = await refreshUserToken()
+    if (fresh) res = await send(fresh)
+  }
+  let json = null
+  try {
+    json = await res.json()
+  } catch {
+    json = null
+  }
+  if (!res.ok || json?.success === false) throw new ApiError(json?.message || `Upload failed (${res.status})`, res.status, json)
+  const url = json?.data?.url || json?.url
+  if (!url) throw new ApiError("Upload failed. Please try again.", res.status, json)
+  return url
+}

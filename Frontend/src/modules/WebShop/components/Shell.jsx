@@ -180,7 +180,7 @@ export default function Shell() {
           <div className="hidden min-w-0 max-w-[16rem] md:block">
             <LocationButton onOpen={() => setLocOpen(true)} />
           </div>
-          <form onSubmit={submitSearch} className="ml-auto hidden max-w-md flex-1 md:block" role="search">
+          <form onSubmit={submitSearch} className={cx("ml-auto hidden max-w-md flex-1", ["food", "dailyneeds"].includes(mod.key) && "md:block")} role="search">
             <label className="relative block">
               <span className="sr-only">Search restaurants and dishes</span>
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -192,7 +192,7 @@ export default function Shell() {
               />
             </label>
           </form>
-          <div className="ml-auto flex items-center gap-1 md:ml-2">
+          <div className="ml-auto flex items-center gap-1">
             <div className="md:hidden">
               <LocationButton compact onOpen={() => setLocOpen(true)} />
             </div>
