@@ -1,0 +1,36 @@
+import { Navigate, Route, Routes } from "react-router-dom"
+import Shell from "./components/Shell"
+import FoodHome from "./food/FoodHome"
+import RestaurantPage from "./food/RestaurantPage"
+import Checkout from "./food/Checkout"
+import Orders from "./account/Orders"
+import OrderDetail from "./account/OrderDetail"
+import Account from "./account/Account"
+import ComingSoon from "./pages/ComingSoon"
+
+/**
+ * The customer web shop: desktop-first ordering for every module, matching the
+ * app. Mounted at /order/* (app/routes.jsx). Modules arrive one at a time; until
+ * then their tab explains where to order instead.
+ */
+export default function WebShopApp() {
+  return (
+    <Routes>
+      <Route element={<Shell />}>
+        <Route index element={<Navigate to="food" replace />} />
+        <Route path="food" element={<FoodHome />} />
+        <Route path="food/r/:id" element={<RestaurantPage />} />
+        <Route path="food/checkout" element={<Checkout />} />
+        <Route path="orders" element={<Orders />} />
+        <Route path="orders/:id" element={<OrderDetail />} />
+        <Route path="account" element={<Account />} />
+        <Route path="daily-needs/*" element={<ComingSoon moduleKey="dailyneeds" />} />
+        <Route path="medical/*" element={<ComingSoon moduleKey="medical" />} />
+        <Route path="rides/*" element={<ComingSoon moduleKey="rides" />} />
+        <Route path="parcel/*" element={<ComingSoon moduleKey="parcel" />} />
+        <Route path="services/*" element={<ComingSoon moduleKey="services" />} />
+        <Route path="*" element={<Navigate to="food" replace />} />
+      </Route>
+    </Routes>
+  )
+}

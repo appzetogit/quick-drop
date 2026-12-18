@@ -52,6 +52,8 @@ const RedirectToFood = () => {
 
 
 const AdminRouter = lazy(() => import('../modules/Food/components/admin/AdminRouter'))
+// Customer web shop: desktop-first ordering for every module.
+const WebShopApp = lazy(() => import('../modules/WebShop/WebShopApp'))
 // Rings for new orders, rides, SOS and partner requests on every admin page.
 const AdminAlertCenter = lazy(() => import('../shared/adminAlerts/AdminAlertCenter'))
 const ADMIN_PATH = /^\/(taxi\/)?admin(\/|$)/
@@ -155,6 +157,9 @@ const AppRoutes = () => {
 
         {/* Food Module */}
         <Route path="/food/*" element={<FoodAppWrapper />} />
+
+        {/* Customer web shop */}
+        <Route path="/order/*" element={<Suspense fallback={<PageLoader />}><WebShopApp /></Suspense>} />
 
         {/* Taxi Module */}
         <Route path="/taxi/*" element={<TaxiAppWrapper />} />
