@@ -22,11 +22,11 @@ export const MODULES = [
     accent: "#069291", accentInk: "#035756", soft: "#E6F5F5", heroFrom: "#033D3C", heroTo: "#04524F", tagline: "Medicines from pharmacies near you",
   },
   {
-    key: "rides", label: "Rides", path: "/order/rides", icon: Bike, service: "taxi", ready: false,
+    key: "rides", label: "Rides", path: "/order/rides", icon: Bike, service: "taxi", ready: true,
     accent: "#FF5C2B", accentInk: "#9C2D0A", soft: "#FFF3EC", heroFrom: "#8A2B00", heroTo: "#AA3700", tagline: "Bikes, autos and cabs on demand",
   },
   {
-    key: "parcel", label: "Parcel", path: "/order/parcel", icon: Package, service: "taxi", ready: false,
+    key: "parcel", label: "Parcel", path: "/order/parcel", icon: Package, service: "taxi", ready: true,
     accent: "#A855F7", accentInk: "#5A177D", soft: "#F9F0FC", heroFrom: "#42105C", heroTo: "#5A177D", tagline: "Send anything across town",
   },
   {

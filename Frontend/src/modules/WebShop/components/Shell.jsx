@@ -118,10 +118,14 @@ function ModuleTabs({ services, className = "" }) {
 const CART_OF = { food: { key: "food", path: "/order/food/checkout" }, dailyneeds: { key: "dailyneeds", path: "/order/daily-needs/checkout" } }
 const cartFor = (mod) => CART_OF[mod.key] || CART_OF.food
 
+/** Modules that book trips rather than fill a cart show no cart button. */
+const NO_CART = new Set(["rides", "parcel", "services"])
+
 function CartButton({ mod }) {
   const { key, path } = cartFor(mod)
   const cart = useCartStore((s) => s.carts[key])
   const n = cartCount(cart)
+  if (NO_CART.has(mod.key)) return null
   return (
     <Link to={path} className="relative flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800" aria-label={`Cart, ${n} items`}>
       <ShoppingBag className="h-5 w-5" />

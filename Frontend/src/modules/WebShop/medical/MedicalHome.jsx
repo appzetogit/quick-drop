@@ -151,7 +151,7 @@ export default function MedicalHome() {
   const saved = useSavedAddresses(signedIn)
   const [info, setInfo] = useState({ loading: true, error: "", pharmacies: [], broadcastEnabled: false, broadcastCount: 0, radiusKm: null })
   const [prescription, setPrescription] = useState("")
-  const [mode, setMode] = useState("")
+  const [chosenMode, setMode] = useState("")
   const [pharmacyId, setPharmacyId] = useState("")
   const [addressId, setAddressId] = useState(shopAddress?._id || "")
   const [addOpen, setAddOpen] = useState(false)
@@ -217,9 +217,7 @@ export default function MedicalHome() {
   }, [saved.list, addressId, shopAddress])
 
   // Default to sending to everyone when the admin allows it, else to one pharmacy.
-  useEffect(() => {
-    if (!mode && !info.loading) setMode(info.broadcastEnabled && info.broadcastCount > 0 ? "all" : "one")
-  }, [info.loading, info.broadcastEnabled, info.broadcastCount, mode])
+  const mode = chosenMode || (info.loading ? "" : info.broadcastEnabled && info.broadcastCount > 0 ? "all" : "one")
 
   const shown = useMemo(
     () => info.pharmacies.filter((p) => (!openOnly || p.isAcceptingOrders !== false) && (!only24 || p.is24x7)),
