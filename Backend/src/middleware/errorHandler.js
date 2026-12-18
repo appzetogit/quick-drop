@@ -2,6 +2,26 @@ import { config } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { MAX_UPLOAD_MB, MAX_UPLOAD_FILES } from './upload.js';
 
+const DUPLICATE_FIELD_LABELS = {
+    vehicleNumber: 'vehicle number',
+    phone: 'phone number',
+    email: 'email address',
+    drivingLicenseNumber: 'driving licence number',
+    panNumber: 'PAN number',
+    aadharNumber: 'Aadhaar number',
+    gstNumber: 'GST number',
+    fssaiNumber: 'FSSAI number',
+};
+
+/** "This vehicle number is already registered to another account." */
+export const duplicateMessage = (err) => {
+    const field = Object.keys(err?.keyPattern || err?.keyValue || {})[0] || '';
+    const label = DUPLICATE_FIELD_LABELS[field.split('.').pop()];
+    return label
+        ? `This ${label} is already registered to another account. If it is yours, sign in with the phone number you registered with, or contact support.`
+        : 'These details are already registered to another account.';
+};
+
 const errorHandler = (err, req, res, next) => {
     let statusCode = err.statusCode || 500;
     let message = err.message || 'Server Error';
@@ -54,6 +74,18 @@ const errorHandler = (err, req, res, next) => {
         statusCode = 400;
         const fields = Object.keys(err.errors).map((k) => k.split('.').pop());
         message = `Some details are missing or invalid: ${[...new Set(fields)].join(', ')}`;
+    }
+
+    /*
+     * A unique index refusing a save (E11000) is the caller's data clashing with
+     * someone else's, not a broken server. It fell through as a masked 500, so a
+     * rider signing up with a vehicle number another rider already has saw only
+     * "Internal server error" and kept resubmitting. Answer 409 naming what is
+     * taken -- never the raw driver text, which quotes the stored value.
+     */
+    if (!err.statusCode && err.code === 11000) {
+        statusCode = 409;
+        message = duplicateMessage(err);
     }
 
     const requestId = req.requestId || '-';
