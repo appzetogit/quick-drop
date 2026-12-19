@@ -5,8 +5,8 @@
   "description": "K9 Rides Product Backend",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "nodemon server.js",
+    "start": "node init && node server.js",
+    "dev": "node init && nodemon server.js",
     "worker:otp": "node src/queues/workers/otp.worker.js",
     "worker:notification": "node src/queues/workers/notification.worker.js",
     "worker:order": "node src/queues/workers/order.worker.js",
@@ -83,6 +83,7 @@
     "test:sp-refunds": "node tests/sp-refunds.smoke.mjs",
     "test:sp-worker-pay": "node tests/sp-worker-pay.smoke.mjs",
     "test:sp-penalty": "node tests/sp-penalty.smoke.mjs",
+    "test:sp-reschedule": "node tests/sp-reschedule.smoke.mjs",
     "test:sp-prepay-amount": "node tests/sp-prepay-amount.smoke.mjs",
     "test:sp-cash-authz": "node tests/sp-cash-collection-authz.smoke.mjs",
     "test:auth-open-access": "node tests/auth-open-access.smoke.mjs",

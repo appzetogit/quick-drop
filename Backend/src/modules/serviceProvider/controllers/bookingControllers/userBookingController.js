@@ -1218,10 +1218,9 @@ const rescheduleBooking = async (req, res) => {
       end: timeSlot.end
     };
 
-    // Reset status to pending if it was confirmed
-    if (booking.status === BOOKING_STATUS.CONFIRMED) {
-      booking.status = BOOKING_STATUS.PENDING;
-    }
+    // The status stays as it is. A confirmed booking used to drop to PENDING here,
+    // which the partner search, its timeout refund and the worker's "start journey"
+    // all ignore, so moving one stranded it.
 
     await booking.save();
 
