@@ -83,6 +83,7 @@
     "test:sp-refunds": "node tests/sp-refunds.smoke.mjs",
     "test:sp-worker-pay": "node tests/sp-worker-pay.smoke.mjs",
     "test:sp-penalty": "node tests/sp-penalty.smoke.mjs",
+    "test:sp-reschedule": "node tests/sp-reschedule.smoke.mjs",
     "test:sp-prepay-amount": "node tests/sp-prepay-amount.smoke.mjs",
     "test:sp-cash-authz": "node tests/sp-cash-collection-authz.smoke.mjs",
     "test:auth-open-access": "node tests/auth-open-access.smoke.mjs",

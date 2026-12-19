@@ -111,11 +111,7 @@ export const isPaid = (b) => ["success", "collected_by_vendor", "plan_covered"].
 /** Worth re-reading: something can still change without the customer. */
 export const isOpen = (b) => !isDead(b) && b?.status !== "completed"
 export const canCancel = (b) => !isDead(b) && !["work_done", "completed"].includes(b?.status)
-/**
- * Not while "confirmed": the server drops a moved confirmed booking back to
- * "pending", which neither the partner search nor the worker picks up again.
- */
-export const canReschedule = (b) => ["searching", "requested", "accepted", "assigned"].includes(b?.status)
+export const canReschedule = (b) => ["searching", "requested", "confirmed", "accepted", "assigned"].includes(b?.status)
 export const canReview = (b) => ["work_done", "completed"].includes(b?.status) && !Number(b?.rating)
 
 /**

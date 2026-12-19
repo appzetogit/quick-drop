@@ -81,8 +81,8 @@ describe("service rules", () => {
   it("maps a saved address with its pin", () => {
     expect(toServiceAddress(address)).toMatchObject({ type: "home", addressLine1: "12 Bus stand road", pincode: "176061", lat: 32.11, lng: 76.53 })
   })
-  it("does not move a confirmed booking, which the server would strand", () => {
-    expect(["searching", "confirmed", "accepted", "journey_started"].map((status) => canReschedule({ status }))).toEqual([true, false, true, false])
+  it("lets a booking move until the professional sets off", () => {
+    expect(["searching", "confirmed", "accepted", "journey_started"].map((status) => canReschedule({ status }))).toEqual([true, true, true, false])
   })
   it("only takes money once someone has the job", () => {
     expect(canPayNow(booking({ paymentMethod: "razorpay" }))).toBe(false)
