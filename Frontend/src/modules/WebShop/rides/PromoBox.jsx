@@ -73,7 +73,7 @@ export default function PromoBox({ fare, serviceLocationId, transportType = "tax
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
-        <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === "Enter" && apply()} placeholder="Promo code" aria-label="Promo code" maxLength={30} className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 px-3 text-sm uppercase outline-none focus:border-[var(--ws-accent)] dark:border-slate-600 dark:bg-slate-900" />
+        <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === "Enter" && apply()} placeholder="Promo code" aria-label="Promo code" maxLength={30} className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm uppercase outline-none focus:border-[var(--ws-accent)] dark:border-slate-600 dark:bg-slate-900" />
         <Button variant="outline" onClick={() => apply()} loading={busy} disabled={!code.trim()}>Apply</Button>
       </div>
       {offers.length > 0 && (

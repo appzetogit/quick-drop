@@ -207,7 +207,7 @@ export default function RideTracker({ id, parcel = false, onDone }) {
             <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
               <p className="text-sm font-semibold">How was your {parcel ? "delivery" : "trip"}?</p>
               <Stars value={rating} onChange={setRating} />
-              <input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={300} placeholder="Add a comment (optional)" className="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-[var(--ws-accent)] dark:border-slate-600 dark:bg-slate-900" />
+              <input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={300} placeholder="Add a comment (optional)" className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--ws-accent)] dark:border-slate-600 dark:bg-slate-900" />
               {needsOnlinePayment(ride) ? (
                 <div className="grid gap-2 sm:grid-cols-2">
                   <Button onClick={payOnline} loading={busy === "online"} disabled={!!busy}>Pay {rupees(ride.fare)} online</Button>

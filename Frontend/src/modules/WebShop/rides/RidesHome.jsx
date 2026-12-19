@@ -248,7 +248,7 @@ export default function RidesHome() {
           </div>
           {when === "later" && (
             <label className="block text-sm font-semibold">Pickup date and time
-              <input type="datetime-local" value={at} min={bounds.min} max={bounds.max} onChange={(e) => setAt(e.target.value)} aria-label="Pickup time" className="mt-1 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm font-normal outline-none focus:border-[var(--ws-accent)] dark:border-slate-600 dark:bg-slate-900" />
+              <input type="datetime-local" value={at} min={bounds.min} max={bounds.max} onChange={(e) => setAt(e.target.value)} aria-label="Pickup time" className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-[var(--ws-accent)] dark:border-slate-600 dark:bg-slate-900" />
               <span className="mt-1 block text-xs font-normal text-slate-500">From 1 hour to 7 days ahead. A driver is matched before your pickup time.</span>
             </label>
           )}
