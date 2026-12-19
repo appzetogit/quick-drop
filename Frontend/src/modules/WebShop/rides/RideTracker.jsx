@@ -18,7 +18,7 @@ const HEADLINE = {
   cancelled: { title: "Cancelled", tone: "bad" },
 }
 
-function Stars({ value, onChange }) {
+export function Stars({ value, onChange }) {
   return (
     <div className="flex gap-1" role="radiogroup" aria-label="Rating">
       {[1, 2, 3, 4, 5].map((n) => (

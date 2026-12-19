@@ -1225,20 +1225,22 @@ const rescheduleBooking = async (req, res) => {
 
     await booking.save();
 
-    // Send notification to vendor
-    await createNotification({
-      vendorId: booking.vendorId,
+    // Tell whoever has the job. Only the vendor was told, so in the worker model
+    // (no vendor on the booking) the assigned worker never heard of the new time.
+    const rescheduled = {
       type: 'booking_created', // Keeping type as is for now
       title: 'Booking Rescheduled',
-      message: `Booking ${booking.bookingNumber} has been rescheduled.`,
+      message: `Booking ${booking.bookingNumber} has been moved to ${timeSlot.start} - ${timeSlot.end} on ${booking.scheduledDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })}.`,
       relatedId: booking._id,
-      relatedType: 'booking',
-      pushData: {
-        type: 'booking_rescheduled',
-        bookingId: booking._id.toString(),
-        link: `/vendor/bookings/${booking._id}`
-      }
-    });
+      relatedType: 'booking'
+    };
+    const pushFor = (link) => ({ type: 'booking_rescheduled', bookingId: booking._id.toString(), link });
+    if (booking.vendorId) {
+      await createNotification({ ...rescheduled, vendorId: booking.vendorId, pushData: pushFor(`/vendor/bookings/${booking._id}`) });
+    }
+    if (booking.workerId) {
+      await createNotification({ ...rescheduled, workerId: booking.workerId, pushData: pushFor(`/worker/job/${booking._id}`) });
+    }
 
     res.status(200).json({
       success: true,

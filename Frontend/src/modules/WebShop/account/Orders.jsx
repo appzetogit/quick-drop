@@ -6,6 +6,7 @@ import { dateTime, isActiveOrder, isCancelled, orderStatus, rupees } from "../li
 import { useSession, useSignIn } from "../lib/session"
 import { PHASE_LABEL, TONE } from "../rides/RidesHome"
 import { isScheduledLater, phaseOf } from "../rides/taxi"
+import { bookingStatus, partnerOf, whenLabel } from "../services/sp"
 import { Badge, Button, Card, EmptyState, ErrorState, LinkButton, Skeleton } from "../components/ui"
 
 export const restaurantOf = (o) => (o?.restaurantId && typeof o.restaurantId === "object" ? o.restaurantId : null)
@@ -16,6 +17,7 @@ export const ORDER_MODULES = {
   medical: { label: "Medical", api: "/qc", store: "Pharmacy", shop: "/order/medical", shopLabel: "Order medicines", keep: (o) => isMedicalOrder(o) },
   rides: { label: "Rides", trip: "all", keep: (r) => String(r.serviceType || r.type || "ride") !== "parcel", shop: "/order/rides", shopLabel: "Book a ride" },
   parcel: { label: "Parcels", trip: "parcels", shop: "/order/parcel", shopLabel: "Send a parcel" },
+  services: { label: "Services", booking: true, shop: "/order/services", shopLabel: "Book a service" },
 }
 
 /**
@@ -28,6 +30,8 @@ export const orderModule = (m) => ORDER_MODULES[m] || ORDER_MODULES.food
 
 export const orderNumber = (o) => o?.order_id || o?.orderId || String(o?._id || "").slice(-6).toUpperCase()
 
+const PAGE = 15
+
 export default function Orders() {
   const { signedIn } = useSession()
   const signIn = useSignIn()
@@ -39,16 +43,19 @@ export default function Orders() {
   const load = async (page = 1) => {
     setState((s) => ({ ...s, loading: true, error: "" }))
     try {
-      const d = mod.trip
-        ? await api("/taxi/rides", { query: { category: mod.trip, page, limit: 15 } })
-        : await api(`${mod.api}/orders`, { query: { page, limit: 15 } })
-      const list = (mod.trip ? d?.results || [] : d?.data || d?.orders || d?.docs || []).filter(mod.keep || (() => true))
+      const d = mod.booking
+        ? await api("/sp/users/bookings", { query: { page, limit: PAGE } })
+        : mod.trip
+        ? await api("/taxi/rides", { query: { category: mod.trip, page, limit: PAGE } })
+        : await api(`${mod.api}/orders`, { query: { page, limit: PAGE } })
+      const list = (mod.booking ? d || [] : mod.trip ? d?.results || [] : d?.data || d?.orders || d?.docs || []).filter(mod.keep || (() => true))
       setState((s) => ({
         loading: false,
         error: "",
         list: page === 1 ? list : [...s.list, ...list],
         page,
-        pages: Number(d?.meta?.totalPages || d?.pagination?.totalPages || d?.totalPages) || 1,
+        // Service bookings come as a bare list: a full page means there may be more.
+        pages: mod.booking ? page + (list.length === PAGE ? 1 : 0) : Number(d?.meta?.totalPages || d?.pagination?.totalPages || d?.totalPages) || 1,
       }))
     } catch (e) {
       setState((s) => ({ ...s, loading: false, error: errorText(e) }))
@@ -112,7 +119,29 @@ export default function Orders() {
               </li>
             )
           })}
-          {!mod.trip && state.list.map((o) => {
+          {mod.booking && state.list.map((b) => {
+            const s = bookingStatus(b.status)
+            const who = partnerOf(b)
+            return (
+              <li key={b._id}>
+                <Link to={`/order/services/booking/${b._id}`} className="block rounded-[22px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ws-accent)]" data-testid="order-row">
+                  <Card className="flex items-center gap-4 p-4 transition hover:shadow-md sm:p-5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate font-semibold">{b.serviceName || "Service"}</span>
+                        <Badge tone={s.tone}>{s.label}</Badge>
+                      </div>
+                      <p className="mt-1 text-sm text-slate-500">{whenLabel(b)}</p>
+                      <p className="mt-1 text-xs text-slate-400">#{b.bookingNumber}{who ? ` · ${who.businessName || who.name}` : ""}</p>
+                    </div>
+                    <span className="font-semibold">{rupees(b.finalAmount)}</span>
+                    <ChevronRight className="h-5 w-5 text-slate-300" />
+                  </Card>
+                </Link>
+              </li>
+            )
+          })}
+          {!mod.trip && !mod.booking && state.list.map((o) => {
             const s = orderStatus(o.orderStatus, mod.store.toLowerCase())
             const r = restaurantOf(o)
             return (

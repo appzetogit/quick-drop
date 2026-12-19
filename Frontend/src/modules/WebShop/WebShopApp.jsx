@@ -10,12 +10,14 @@ import ParcelHome from "./rides/ParcelHome"
 import Orders from "./account/Orders"
 import OrderDetail from "./account/OrderDetail"
 import Account from "./account/Account"
-import ComingSoon from "./pages/ComingSoon"
+import ServicesHome from "./services/ServicesHome"
+import CategoryPage from "./services/CategoryPage"
+import BookService from "./services/BookService"
+import BookingDetail from "./services/BookingDetail"
 
 /**
  * The customer web shop: desktop-first ordering for every module, matching the
- * app. Mounted at /order/* (app/routes.jsx). Modules arrive one at a time; until
- * then their tab explains where to order instead.
+ * app. Mounted at /order/* (app/routes.jsx).
  */
 export default function WebShopApp() {
   return (
@@ -37,7 +39,11 @@ export default function WebShopApp() {
         <Route path="rides/*" element={<Navigate to="/order/rides" replace />} />
         <Route path="parcel" element={<ParcelHome />} />
         <Route path="parcel/*" element={<Navigate to="/order/parcel" replace />} />
-        <Route path="services/*" element={<ComingSoon moduleKey="services" />} />
+        <Route path="services" element={<ServicesHome />} />
+        <Route path="services/c/:id" element={<CategoryPage />} />
+        <Route path="services/book" element={<BookService />} />
+        <Route path="services/booking/:id" element={<BookingDetail />} />
+        <Route path="services/*" element={<Navigate to="/order/services" replace />} />
         <Route path="*" element={<Navigate to="food" replace />} />
       </Route>
     </Routes>

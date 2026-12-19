@@ -30,7 +30,7 @@ export const MODULES = [
     accent: "#A855F7", accentInk: "#5A177D", soft: "#F9F0FC", heroFrom: "#42105C", heroTo: "#5A177D", tagline: "Send anything across town",
   },
   {
-    key: "services", label: "Services", path: "/order/services", icon: Wrench, service: null, ready: false,
+    key: "services", label: "Services", path: "/order/services", icon: Wrench, service: null, ready: true,
     accent: "#0D9488", accentInk: "#0F5F59", soft: "#E6F6F4", heroFrom: "#000000", heroTo: "#1F2937", tagline: "Trusted pros for home services",
   },
 ]
