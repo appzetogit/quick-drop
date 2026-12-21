@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import apiClient, { authAPI } from "@food/api"
 import { setUnifiedAuthData, isUnifiedAuthenticated } from "@food/utils/auth"
 import { useSettings } from "../../Taxi/shared/context/SettingsContext"
+import { loadRuntimeEnv, firebaseConfigFromEnv, env } from "../../../config/runtimeEnv"
 
 // Fallback only -- the logo an admin uploads in business settings wins. The
 // file path is unchanged because the asset itself still lives there; note that
@@ -16,7 +17,6 @@ const COMPANY_NAME = "Quick Drop"
 export default function UnifiedOTPFastLogin({ viewType = "auth" }) {
   const RESEND_COOLDOWN_SECONDS = 60
   const VERIFY_REQUEST_TIMEOUT_MS = 20000
-  const FCM_FETCH_TIMEOUT_MS = 12000
   const [phoneNumber, setPhoneNumber] = useState("")
   const [otp, setOtp] = useState("")
   const [step, setStep] = useState(1) // 1: Phone, 2: OTP, 3: Name
@@ -30,7 +30,7 @@ export default function UnifiedOTPFastLogin({ viewType = "auth" }) {
   const submitting = useRef(false)
   const { activeLogo } = useSettings()
 
-  const getWebFcmTokenForLogin = async () => {
+  const getWebFcmToken = async () => {
     if (typeof window === "undefined" || typeof navigator === "undefined") {
       throw new Error("Browser environment not available for FCM token generation")
     }
@@ -38,27 +38,21 @@ export default function UnifiedOTPFastLogin({ viewType = "auth" }) {
       throw new Error("This browser does not support push notifications")
     }
 
-    const firebaseConfig = {
-      apiKey: String(import.meta.env.VITE_FIREBASE_API_KEY || "").trim(),
-      authDomain: String(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "").trim(),
-      projectId: String(import.meta.env.VITE_FIREBASE_PROJECT_ID || "").trim(),
-      storageBucket: String(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "").trim(),
-      messagingSenderId: String(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "").trim(),
-      appId: String(import.meta.env.VITE_FIREBASE_APP_ID || "").trim(),
-    }
-    const vapidKey = String(import.meta.env.VITE_FIREBASE_VAPID_KEY || "").trim()
-
+    // The admin's Firebase settings, served by the API; the build has no copy.
+    await loadRuntimeEnv()
+    const { databaseURL: _databaseURL, measurementId: _measurementId, ...firebaseConfig } = firebaseConfigFromEnv()
+    const vapidKey = env("VITE_FIREBASE_VAPID_KEY")
     if (!Object.values(firebaseConfig).every(Boolean) || !vapidKey) {
-      throw new Error("Firebase web push config missing in Frontend/.env")
+      throw new Error("Web push is not configured")
     }
 
     if (Notification.permission === "denied") {
-      throw new Error("Notification permission is blocked. Enable notifications and try again.")
+      throw new Error("Notifications are blocked in this browser")
     }
     if (Notification.permission !== "granted") {
       const permission = await Notification.requestPermission()
       if (permission !== "granted") {
-        throw new Error("Notification permission is required for login")
+        throw new Error("Notifications were not allowed")
       }
     }
 
@@ -87,6 +81,18 @@ export default function UnifiedOTPFastLogin({ viewType = "auth" }) {
 
     localStorage.setItem("fcm_web_registered_token_user", normalizedToken)
     return normalizedToken
+  }
+
+  /**
+   * Turns on order updates for this browser once signed in. Runs in the
+   * background and never affects signing in: people may say no to
+   * notifications, or use a browser without them.
+   */
+  const enableWebPushAfterLogin = () => {
+    if (typeof window === "undefined" || window.flutter_inappwebview) return
+    getWebFcmToken()
+      .then((token) => authAPI.saveLoginFcmToken(token, "web"))
+      .catch((err) => console.warn("[Auth] Web push not enabled:", err?.message || err))
   }
 
   // Check if already logged in on mount - commented out so the Sign In screen always shows for testing
@@ -160,7 +166,6 @@ export default function UnifiedOTPFastLogin({ viewType = "auth" }) {
     setLoading(true)
     try {
       const otpSendResponse = await authAPI.sendUnifiedOTP(phoneNumber)
-      console.log("[Auth] OTP send response:", otpSendResponse?.data || otpSendResponse)
       setOtpSent(true)
       setOtp("")
       setStep(2)
@@ -187,7 +192,6 @@ export default function UnifiedOTPFastLogin({ viewType = "auth" }) {
     setLoading(true)
     try {
       const otpResendResponse = await authAPI.sendUnifiedOTP(phoneNumber)
-      console.log("[Auth] OTP resend response:", otpResendResponse?.data || otpResendResponse)
       setOtp("")
       setOtpSent(true)
       setResendTimer(RESEND_COOLDOWN_SECONDS)
@@ -238,29 +242,14 @@ export default function UnifiedOTPFastLogin({ viewType = "auth" }) {
             }
           } catch (_) {}
         }
-        if (!fcmToken) {
-          throw new Error("Unable to fetch mobile FCM token from app bridge")
-        }
-      } else {
-        fcmToken = await withTimeout(
-          getWebFcmTokenForLogin(),
-          FCM_FETCH_TIMEOUT_MS,
-          "FCM token fetch",
-        )
+        if (!fcmToken) console.warn("[Auth] The app gave no push token; signing in without it")
       }
-
-      console.log("[Auth] FCM token for login:", {
-        platform,
-        length: fcmToken.length,
-        preview: `${fcmToken.slice(0, 12)}...`,
-      })
 
       const response = await withTimeout(
         authAPI.verifyUnifiedOTP(phoneNumber, otpDigits, null, null, fcmToken, platform),
         VERIFY_REQUEST_TIMEOUT_MS,
         "OTP verification request",
       )
-      console.log("[Auth] OTP verify response:", response?.data || response)
       const data = response?.data?.data || response?.data || {}
 
       if (!data.accessToken || !data.user) {
@@ -282,11 +271,12 @@ export default function UnifiedOTPFastLogin({ viewType = "auth" }) {
       }
 
       setUnifiedAuthData(data)
-      try {
-        await authAPI.saveLoginFcmToken(fcmToken, platform)
-      } catch (fcmSaveError) {
-        console.warn("[Auth] FCM save route failed after login:", fcmSaveError?.message || fcmSaveError)
+      if (fcmToken) {
+        authAPI.saveLoginFcmToken(fcmToken, platform).catch((fcmSaveError) => {
+          console.warn("[Auth] FCM save route failed after login:", fcmSaveError?.message || fcmSaveError)
+        })
       }
+      enableWebPushAfterLogin()
       toast.success("Authentication successful!")
       const from = location.state?.from?.pathname === "/" ? "/food/user" : (location.state?.from?.pathname || "/food/user");
       navigate(from, { replace: true })
@@ -346,6 +336,7 @@ export default function UnifiedOTPFastLogin({ viewType = "auth" }) {
       }
 
       setUnifiedAuthData(nextData)
+      enableWebPushAfterLogin()
       toast.success("Profile completed successfully!")
       const from = location.state?.from?.pathname === "/" ? "/food/user" : (location.state?.from?.pathname || "/food/user");
       navigate(from, { replace: true })
