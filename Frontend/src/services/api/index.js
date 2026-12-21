@@ -873,6 +873,19 @@ export const adminAPI = {
   /** FormData: `video` (file) or `url`, `tabs` (JSON), or `reset`. */
   saveHomepageVideo: (formData) =>
     apiClient.put("/food/hero-banners/landing/demo-video", formData, { contextModule: "admin", timeout: 300000 }),
+  /** The website home page's text, links and order (Master -> Website Home Page). */
+  getWebsiteHome: () => apiClient.get("/platform/website-home/admin", { contextModule: "admin" }),
+  saveWebsiteHomeDraft: (content) =>
+    apiClient.put("/platform/website-home/admin/draft", { content }, { contextModule: "admin" }),
+  discardWebsiteHomeDraft: () => apiClient.delete("/platform/website-home/admin/draft", { contextModule: "admin" }),
+  publishWebsiteHome: (content) =>
+    apiClient.post("/platform/website-home/admin/publish", { content }, { contextModule: "admin" }),
+  restoreWebsiteHome: () => apiClient.post("/platform/website-home/admin/restore", {}, { contextModule: "admin" }),
+  uploadWebsiteHomeImage: (file) => {
+    const body = new FormData()
+    body.append("image", file)
+    return apiClient.post("/platform/website-home/admin/image", body, { contextModule: "admin", timeout: 120000 })
+  },
   getLandingSettings: () =>
     apiClient.get("/food/hero-banners/landing/settings", { contextModule: "admin" }),
   updateLandingSettings: (body) =>

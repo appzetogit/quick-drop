@@ -44,6 +44,7 @@ import platformModuleRoutes from '../core/modules/module.routes.js';
 import platformSettingRoutes from '../core/config/config.routes.js';
 import { zoneSettingsWriteGuard } from '../core/admin/zoneAdminSettings.js';
 import appServicesRoutes from '../core/appServices/appServices.routes.js';
+import websiteHomeRoutes from '../core/cms/websiteHome.routes.js';
 import platformAdminRoutes from '../core/admin/platformAdmins.routes.js';
 import supportInboxRoutes from '../core/support/supportInbox.routes.js';
 import whatsappInboxRoutes from '../core/whatsapp/whatsappInbox.routes.js';
@@ -128,6 +129,8 @@ router.use('/v1/platform/settings', authMiddleware, requireRoles('ADMIN'), zoneS
  * the router. See core/appServices.
  */
 router.use('/v1/platform/app-services', appServicesRoutes);
+// The website home page's content (Master > Website Home Page).
+router.use('/v1/platform/website-home', websiteHomeRoutes);
 // Admin accounts for every panel (food, quick commerce, medical, taxi).
 router.use('/v1/platform/admins', platformAdminRoutes);
 // One support inbox over every service's tickets (Master > Help & Support).

@@ -29,6 +29,7 @@ const PlatformEarnings = lazy(() => import("@food/pages/admin/master/PlatformEar
 const MasterFees = lazy(() => import("@food/pages/admin/master/MasterFees"))
 const MasterCancellation = lazy(() => import("@food/pages/admin/master/MasterCancellation"))
 const HomeScreenArtwork = lazy(() => import("@food/pages/admin/master/HomeScreenArtwork"))
+const WebsiteHome = lazy(() => import("@food/pages/admin/master/WebsiteHome"))
 const HomepageVideo = lazy(() => import("@food/pages/admin/master/HomepageVideo"))
 const CommissionOverview = lazy(() => import("@food/pages/admin/master/CommissionOverview"))
 const AppServices = lazy(() => import("@food/pages/admin/master/AppServices"))
@@ -476,6 +477,7 @@ export default function AdminRouter() {
           <Route path="master/fees" element={<MasterFees />} />
           <Route path="master/cancellation" element={<MasterCancellation />} />
           <Route path="master/home-screen" element={<HomeScreenArtwork />} />
+          <Route path="master/website-home" element={<WebsiteHome />} />
           <Route path="master/homepage-video" element={<HomepageVideo />} />
           <Route path="master/commission" element={<CommissionOverview />} />
           <Route path="master/app-services" element={<AppServices />} />

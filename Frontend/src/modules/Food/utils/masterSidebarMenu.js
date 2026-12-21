@@ -42,6 +42,7 @@ export const masterSidebarMenu = [
           { label: "Platform Fee & GST", path: "/admin/master/fees" },
           { label: "Cancellation Policy", path: "/admin/master/cancellation" },
           { label: "Promo Limits", path: "/admin/master/promotions" },
+          { label: "Website Home Page", path: "/admin/master/website-home" },
           { label: "Homepage Video", path: "/admin/master/homepage-video" },
           { label: "Home Sections", path: "/admin/master/home-sections" },
           { label: "Delivery Radius", path: "/admin/master/delivery-radius" },

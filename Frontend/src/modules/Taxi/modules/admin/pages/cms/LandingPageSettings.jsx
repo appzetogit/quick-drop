@@ -422,6 +422,10 @@ const LandingPageSettings = ({ defaultTab = 'general', defaultPage = 'about_us' 
             <ArrowLeft size={16} /> Back to Dashboard
           </button>
         </div>
+        <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          The website home page (heading, contact, links, FAQs) is now edited in{' '}
+          <a href="/admin/master/website-home" className="font-semibold underline">Master, Website Home Page</a>. Only the policy and about pages below are still used from here.
+        </p>
       </div>
 
       <div className="max-w-6xl mx-auto flex flex-col lg:flex-row gap-8">

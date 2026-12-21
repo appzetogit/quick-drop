@@ -1,6 +1,8 @@
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Suspense, lazy, useEffect, useLayoutEffect, useState, useRef } from 'react'
 import { AppShellSkeleton } from '@food/components/ui/loading-skeletons'
+import { BrandLoader } from '../modules/LandingPage/brand/Logo'
+import '../modules/LandingPage/landing.css'
 import { applyFoodUserTheme, applySavedTheme, applyTheme } from '../shared/utils/theme.js'
 
 const NATIVE_LAST_ROUTE_KEY = 'native_last_route'
@@ -139,7 +141,7 @@ const AppRoutes = () => {
     <>
       <Routes>
         {/* Root → Master Landing Page */}
-        <Route path="/" element={<Suspense fallback={<PageLoader />}><LandingPage /></Suspense>} />
+        <Route path="/" element={<Suspense fallback={<BrandLoader />}><LandingPage /></Suspense>} />
 
         {/* Auth Module */}
         <Route path="/login/*" element={<Suspense fallback={<PageLoader />}><AuthApp /></Suspense>} />

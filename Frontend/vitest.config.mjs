@@ -8,7 +8,7 @@ export default mergeConfig(
   defineConfig({
     test: {
       environment: 'jsdom',
-      include: ['src/modules/WebShop/**/*.test.{js,jsx}', 'src/modules/auth/**/*.test.{js,jsx}'],
+      include: ['src/modules/WebShop/**/*.test.{js,jsx}', 'src/modules/auth/**/*.test.{js,jsx}', 'src/modules/LandingPage/**/*.test.{js,jsx}'],
       setupFiles: ['src/modules/WebShop/test/setup.js'],
       css: false,
       restoreMocks: true,
