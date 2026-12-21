@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Menu, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Menu, ShoppingBag, X } from 'lucide-react'
 import { useSettings } from '../../Taxi/shared/context/SettingsContext'
 
 export default function Navbar({ settings }) {
@@ -54,7 +55,7 @@ export default function Navbar({ settings }) {
             </a>
 
             {/* Desktop nav */}
-            <nav className="hidden lg:flex items-center gap-8">
+            <nav className="hidden lg:flex items-center gap-8 ml-auto mr-8">
               {navLinks.map((link) => (
                 <a
                   key={link.name}
@@ -68,10 +69,19 @@ export default function Navbar({ settings }) {
               ))}
             </nav>
 
+            <Link
+              to="/order"
+              className="ml-auto lg:ml-0 inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-[#d94600] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#b83b00] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d94600]"
+            >
+              <ShoppingBag className="w-4 h-4" aria-hidden="true" />
+              Order now
+            </Link>
+
             {/* Mobile toggle */}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="lg:hidden p-2 rounded-xl text-slate-800 hover:bg-slate-100 transition-colors ml-auto"
+              aria-label={isMobileMenuOpen ? 'Close menu' : 'Open menu'}
+              className="lg:hidden p-2 rounded-xl text-slate-800 hover:bg-slate-100 transition-colors ml-2"
             >
               {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -137,6 +147,10 @@ export default function Navbar({ settings }) {
                     {link.name}
                   </a>
                 ))}
+                <Link to="/order" className="mt-2 inline-flex items-center justify-center gap-2 rounded-full bg-[#d94600] px-6 py-3.5 text-base font-bold text-white hover:bg-[#b83b00] transition-colors">
+                  <ShoppingBag className="w-5 h-5" aria-hidden="true" />
+                  Order now
+                </Link>
               </div>
             </motion.div>
           </>

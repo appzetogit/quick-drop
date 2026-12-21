@@ -1,4 +1,5 @@
 import React, { Suspense, useEffect, useRef, useState, lazy } from 'react'
+import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowRight, Car, Utensils } from 'lucide-react'
 import { gsap } from 'gsap'
@@ -169,8 +170,15 @@ export default function Hero({ settings }) {
             </AnimatePresence>
           </div>
 
-          {/* CTA Buttons - App Download Badges */}
-          <motion.div variants={itemVariants} className="flex flex-wrap gap-4 justify-center pt-6">
+          {/* CTA Buttons - order on the website, or get the app */}
+          <motion.div variants={itemVariants} className="flex flex-wrap items-center gap-4 justify-center pt-6">
+            <Link
+              to="/order"
+              className="inline-flex h-12 w-full max-w-xs items-center justify-center gap-2 rounded-lg bg-[#d94600] px-8 text-base font-bold text-white transition-colors hover:bg-[#b83b00] sm:w-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d94600]"
+            >
+              Order now
+              <ArrowRight className="w-5 h-5" aria-hidden="true" />
+            </Link>
             <a
               href="https://play.google.com/store/apps/details?id=com.quickdrop.user"
               target="_blank"
