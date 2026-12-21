@@ -10,7 +10,7 @@ const partner = vi.hoisted(() => ({ webLoginRequestOtp: vi.fn(), webLoginVerifyO
 const get = vi.hoisted(() => vi.fn())
 vi.mock("react-hot-toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock("@food/api", () => ({ default: { get }, restaurantAPI: restaurant, adminAPI: admin }))
-vi.mock("@food/api/config", () => ({ API_ENDPOINTS: { ADMIN: {} } }))
+vi.mock("@food/api/config", () => ({ API_BASE_URL: "", API_ENDPOINTS: { ADMIN: {} } }))
 vi.mock("@food/utils/auth", () => session)
 vi.mock("@food/utils/sellerApp", () => ({ isSellerApp: () => false, SELLER_APP_READY_EVENT: "ready", WEB_USE_PASSWORD_MESSAGE: "Use your password" }))
 vi.mock("@food/utils/onboardingUtils", () => ({ checkOnboardingStatus: async () => null, isRestaurantOnboardingComplete: () => true }))
@@ -30,6 +30,7 @@ const { default: AdminForgot } = await import("../Food/pages/admin/auth/AdminFor
 const { default: PartnerLogin } = await import("../partner/pages/PartnerLogin")
 const { default: Support } = await import("./pages/HelpSupportPage")
 const { default: Terms } = await import("./pages/TermsPage")
+const { default: CompanyPage, readPage } = await import("./pages/CompanyPage")
 
 const Where = () => <output>{useLocation().pathname}</output>
 const open = (path) => render(
@@ -45,6 +46,8 @@ const open = (path) => render(
       <Route path="/partner/register/:type" element={<PartnerLogin mode="register" />} />
       <Route path="/support" element={<Support />} />
       <Route path="/terms" element={<Terms />} />
+      <Route path="/careers" element={<CompanyPage page="careers" />} />
+      <Route path="/about" element={<CompanyPage page="about" />} />
       <Route path="*" element={null} />
     </Routes>
   </MemoryRouter>,
@@ -181,5 +184,39 @@ describe("support and policies", () => {
     open("/terms")
     expect(await screen.findByRole("heading", { level: 2, name: "Our terms" })).toBeInTheDocument()
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
+  })
+})
+
+describe("company pages", () => {
+  const serve = (pages) => vi.stubGlobal("fetch", vi.fn(async (url) => ({
+    ok: true,
+    json: async () => ({ data: String(url).includes("landing-page/settings") ? { pages } : String(url).includes("app-services") ? { services: [{ key: "medical", visible: false }] } : { content: null } }),
+  })))
+
+  it("shows the admin's text, with its heading as the page's own", async () => {
+    serve({ careers: "<h1>Join us</h1><p>Cook wanted</p>" })
+    open("/careers")
+    expect(await screen.findByText("Cook wanted")).toBeInTheDocument()
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Join us"])
+  })
+
+  it("lists no jobs of its own when nothing is saved", async () => {
+    serve({ careers: "" })
+    open("/careers")
+    expect(await screen.findByText(/none listed right now/i)).toBeInTheDocument()
+    expect(screen.queryByText(/developer|engineer|siliguri/i)).not.toBeInTheDocument()
+  })
+
+  it("shows only services that are on", async () => {
+    serve({})
+    open("/about")
+    const list = await screen.findByRole("navigation", { name: "Choose a service" })
+    await waitFor(() => expect(list).not.toHaveTextContent("Medical"))
+    expect(list).toHaveTextContent("Food")
+  })
+
+  it("reads text that was saved escaped", () => {
+    expect(readPage("&lt;h1&gt;Hi&lt;/h1&gt;&lt;p&gt;There&lt;/p&gt;", { title: "x", html: "y" })).toEqual({ title: "Hi", html: "<p>There</p>" })
+    expect(readPage("<p> </p>", { title: "x", html: "y" })).toEqual({ title: "x", html: "y" })
   })
 })

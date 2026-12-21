@@ -39,6 +39,9 @@ export default function PageShell({ title, intro, top, contact, children }) {
             {c.hours && <li><span><Clock aria-hidden="true" />{c.hours}</span></li>}
           </ul>
           <nav className="qd-reach-end" aria-label="Help and policies">
+            <Link to="/about">About us</Link>
+            <Link to="/careers">Careers</Link>
+            <Link to="/newsroom">Newsroom</Link>
             <Link to="/support">Help</Link>
             <Link to="/terms">Terms</Link>
             <Link to="/privacy">Privacy</Link>

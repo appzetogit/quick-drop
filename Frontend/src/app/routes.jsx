@@ -10,6 +10,7 @@ const NATIVE_LAST_ROUTE_KEY = 'native_last_route'
 // Eagerly import the Food and Taxi service modules for fast, smooth transitions without reloads
 import FoodApp from '../modules/Food/routes'
 import TaxiApp from '../modules/Taxi/TaxiApp'
+const CompanyPage = lazy(() => import('../modules/auth/pages/CompanyPage'))
 const AuthApp = lazy(() => import('../modules/auth/routes'))
 const HelpSupportPage = lazy(() => import('../modules/auth/pages/HelpSupportPage'))
 const TermsPage = lazy(() => import('../modules/auth/pages/TermsPage'))
@@ -151,6 +152,11 @@ const AppRoutes = () => {
 
         {/* Support Module */}
         <Route path="/support" element={<Suspense fallback={<PageLoader />}><HelpSupportPage /></Suspense>} />
+
+        {/* Company pages */}
+        <Route path="/about" element={<Suspense fallback={<PageLoader />}><CompanyPage key="about" page="about" /></Suspense>} />
+        <Route path="/careers" element={<Suspense fallback={<PageLoader />}><CompanyPage key="careers" page="careers" /></Suspense>} />
+        <Route path="/newsroom" element={<Suspense fallback={<PageLoader />}><CompanyPage key="newsroom" page="newsroom" /></Suspense>} />
 
         {/* Legal & Policy Modules */}
         <Route path="/terms" element={<Suspense fallback={<PageLoader />}><TermsPage /></Suspense>} />

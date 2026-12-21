@@ -154,6 +154,14 @@ export function Footer({ content, visible, services }) {
             <li><Link to="/privacy">Privacy</Link></li>
           </ul>
         </nav>
+        <nav aria-label="Company">
+          <h3>Company</h3>
+          <ul>
+            <li><Link to="/about">About us</Link></li>
+            <li><Link to="/careers">Careers</Link></li>
+            <li><Link to="/newsroom">Newsroom</Link></li>
+          </ul>
+        </nav>
         {social.length > 0 && (
           <nav aria-label="Social media">
             <h3>Follow</h3>

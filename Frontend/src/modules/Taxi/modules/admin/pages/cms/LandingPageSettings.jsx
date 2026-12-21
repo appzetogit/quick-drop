@@ -424,7 +424,7 @@ const LandingPageSettings = ({ defaultTab = 'general', defaultPage = 'about_us' 
         </div>
         <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           The website home page (heading, contact, links, FAQs) is now edited in{' '}
-          <a href="/admin/master/website-home" className="font-semibold underline">Master, Website Home Page</a>. Only the policy and about pages below are still used from here.
+          <a href="/admin/master/website-home" className="font-semibold underline">Master, Website Home Page</a>. The About, Careers and Newsroom pages are edited here, under Footer Policies & About.
         </p>
       </div>
 

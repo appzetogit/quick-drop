@@ -233,7 +233,7 @@
 .qd-landing-run svg { position: absolute; right: 0; bottom: 4px; width: 172px; }
 .qd-landing > svg { position: absolute; width: 74px; bottom: 6px; right: max(20px, calc(50% - 600px)); }
 .qd-landing-run path { stroke: #fff; stroke-width: 20; stroke-linejoin: round; paint-order: stroke; }
-.qd-footer-grid { display: grid; grid-template-columns: 2.2fr repeat(3, 1fr); gap: 40px; }
+.qd-footer-grid { display: grid; grid-template-columns: 2.2fr; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 40px; }
 .qd-footer h2 { font-size: 2.3rem; margin-bottom: 14px; }
 .qd-footer h3 { font: 700 1.1rem/1.2 var(--display); letter-spacing: 0; color: #ffb057; margin-bottom: 6px; }
 .qd-footer li > a, .qd-plain { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; }
@@ -280,7 +280,7 @@
   .qd-earn li { grid-template-columns: minmax(0, 1fr) auto; }
   .qd-earn li p { grid-column: 1; }
   .qd-earn li .qd-btn { grid-column: 2; grid-row: 1 / span 2; }
-  .qd-footer-grid { grid-template-columns: repeat(3, 1fr); }
+  .qd-footer-grid { grid-template-columns: repeat(3, 1fr); grid-auto-flow: row; }
   .qd-contact { grid-column: 1 / -1; }
 }
 

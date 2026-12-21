@@ -324,6 +324,9 @@ export default function WebsiteHome() {
           <p className="mt-1 text-sm text-neutral-500">
             {dirty ? "You have changes that are not saved." : meta?.draft ? `Showing your draft from ${when(meta.draftAt)}. It is not on the website yet.` : meta?.publishedAt ? `On the website since ${when(meta.publishedAt)}.` : "The website shows the built-in text until you publish."}
           </p>
+          <p className="mt-1 text-sm text-neutral-500">
+            Other pages: <Link className="font-medium underline" to="/taxi/admin/settings/cms/about">About, Careers and Newsroom</Link>
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <a href="/" target="_blank" rel="noreferrer" className={lightBtn}>View website <ExternalLink className="h-4 w-4" /></a>

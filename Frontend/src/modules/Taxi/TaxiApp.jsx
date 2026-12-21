@@ -49,9 +49,6 @@ const Wallet = lazy(() => import('./modules/user/pages/Wallet'));
 const ComingSoon = lazy(() => import('./modules/shared/pages/ComingSoon'));
 const LegalPage = lazy(() => import('./modules/shared/pages/LegalPage'));
 // Public Pages
-const AboutPage = lazy(() => import('./modules/shared/pages/AboutPage'));
-const CareersPage = lazy(() => import('./modules/shared/pages/CareersPage'));
-const NewsroomPage = lazy(() => import('./modules/shared/pages/NewsroomPage'));
 const ContactPage = lazy(() => import('./modules/shared/pages/ContactPage'));
 const FaqPage = lazy(() => import('./modules/shared/pages/FaqPage'));
 const ServicesPage = lazy(() => import('./modules/shared/pages/ServicesPage'));
@@ -689,9 +686,9 @@ function TaxiApp() {
           <Routes>
             {/* Static / Public routes */}
             <Route index element={<Navigate to="/" replace />} />
-            <Route path="about" element={<AboutPage />} />
-            <Route path="careers" element={<CareersPage />} />
-            <Route path="newsroom" element={<NewsroomPage />} />
+            <Route path="about" element={<Navigate to="/about" replace />} />
+            <Route path="careers" element={<Navigate to="/careers" replace />} />
+            <Route path="newsroom" element={<Navigate to="/newsroom" replace />} />
             <Route path="contact" element={<ContactPage />} />
             <Route path="faq" element={<FaqPage />} />
             <Route path="services" element={<ServicesPage />} />

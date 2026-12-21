@@ -7,7 +7,8 @@ const MAX_WAIT_MS = 2500
 export const PREVIEW_MESSAGE = "qd-home-preview"
 export const PREVIEW_READY = "qd-home-ready"
 
-const get = async (path) => {
+/** A public read from the API. */
+export const getSite = async (path) => {
   const res = await fetch(`${apiBase()}${path}`, { credentials: "omit" })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return (await res.json())?.data
@@ -41,9 +42,9 @@ export function useHome() {
     let alive = true
     const timer = setTimeout(() => alive && setReady(true), MAX_WAIT_MS)
     Promise.allSettled([
-      get("/platform/website-home"),
-      get("/platform/app-services"),
-      get("/taxi/common/landing-page/settings"),
+      getSite("/platform/website-home"),
+      getSite("/platform/app-services"),
+      getSite("/taxi/common/landing-page/settings"),
     ]).then(([home, services, landing]) => {
       if (!alive) return
       const last = readCache() || {}
@@ -95,7 +96,7 @@ export function useSiteContent() {
   const [saved, setSaved] = useState(() => readCache()?.content || null)
   useEffect(() => {
     let alive = true
-    get("/platform/website-home").then((d) => alive && setSaved(d?.content || null)).catch(() => {})
+    getSite("/platform/website-home").then((d) => alive && setSaved(d?.content || null)).catch(() => {})
     return () => { alive = false }
   }, [])
   return useMemo(() => withDefaults(saved), [saved])
