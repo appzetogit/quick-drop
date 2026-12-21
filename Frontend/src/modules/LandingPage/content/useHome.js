@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { apiBase } from "../../WebShop/lib/api"
 import { SERVICE_TARGETS, withDefaults } from "./defaults"
 
@@ -88,4 +88,15 @@ export function visibleServices(content, off = []) {
   return (content.services.items || [])
     .filter((s) => s.visible !== false && SERVICE_TARGETS[s.key] && !off.includes(SERVICE_TARGETS[s.key].switch))
     .map((s) => ({ ...s, href: SERVICE_TARGETS[s.key].href }))
+}
+
+/** The admin's name, logo, contact and links, for pages other than the home page. */
+export function useSiteContent() {
+  const [saved, setSaved] = useState(() => readCache()?.content || null)
+  useEffect(() => {
+    let alive = true
+    get("/platform/website-home").then((d) => alive && setSaved(d?.content || null)).catch(() => {})
+    return () => { alive = false }
+  }, [])
+  return useMemo(() => withDefaults(saved), [saved])
 }

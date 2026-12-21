@@ -9,7 +9,6 @@ const auth = vi.hoisted(() => ({ setUnifiedAuthData: vi.fn(), isUnifiedAuthentic
 const runtime = vi.hoisted(() => ({ values: {} }))
 vi.mock("@food/api", () => ({ default: { patch: vi.fn() }, authAPI: api }))
 vi.mock("@food/utils/auth", () => auth)
-vi.mock("../../Taxi/shared/context/SettingsContext", () => ({ useSettings: () => ({ activeLogo: "" }) }))
 vi.mock("firebase/app", () => ({ getApps: () => [], initializeApp: push.initializeApp }))
 vi.mock("firebase/messaging", () => ({ getMessaging: () => ({}), isSupported: async () => true, getToken: push.getToken }))
 vi.mock("../../../config/runtimeEnv", () => ({
@@ -32,11 +31,8 @@ const signIn = async () => {
   )
   await userEvent.type(container.querySelector("input"), "9999999999")
   await userEvent.click(container.querySelector('button[type="submit"]'))
-  await screen.findByText("Verify & Login")
-  const boxes = container.querySelectorAll("input")
-  await userEvent.click(boxes[0])
-  await userEvent.keyboard("4821")
-  await userEvent.click(screen.getByText("Verify & Login"))
+  await userEvent.type(await screen.findByLabelText("Code"), "4821")
+  await userEvent.click(screen.getByRole("button", { name: "Sign in" }))
 }
 const permission = (value, answer = value) => {
   vi.stubGlobal("Notification", { permission: value, requestPermission: vi.fn(async () => answer) })
@@ -88,7 +84,8 @@ describe("customer sign-in", () => {
     permission("granted")
     api.verifyUnifiedOTP.mockRejectedValue({ response: { status: 401, data: { message: "Invalid OTP" } } })
     await signIn()
-    await waitFor(() => expect(api.verifyUnifiedOTP).toHaveBeenCalled())
+    expect(await screen.findByRole("alert")).toHaveTextContent(/invalid or expired code/i)
+    expect(api.verifyUnifiedOTP.mock.calls[0].slice(0, 2)).toEqual(["9999999999", "4821"])
     expect(screen.queryByText("checkout page")).not.toBeInTheDocument()
     expect(auth.setUnifiedAuthData).not.toHaveBeenCalled()
   })

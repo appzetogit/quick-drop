@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react"
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom"
-import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react"
 import { PARTNER_TYPES, partnerApi, partnerSession, errorMessage, openSellerDashboard } from "../partnerApi"
 import { isSellerApp, SELLER_APP_READY_EVENT, WEB_USE_PASSWORD_MESSAGE } from "@food/utils/sellerApp"
 import { clearModuleAuth } from "@food/utils/auth"
+import AuthFrame, { Field, Notice, PasswordField, Resend, Submit } from "../../auth/AuthFrame"
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -34,7 +34,6 @@ export default function PartnerLogin({ mode = "login" }) {
   const [cooldown, setCooldown] = useState(0)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [showPassword, setShowPassword] = useState(false)
   const [web, setWeb] = useState(null) // { ticket, email, maskedPhone }
 
   useEffect(() => {
@@ -205,169 +204,103 @@ export default function PartnerLogin({ mode = "login" }) {
 
   // --------------------------------------------------------------- render ---
 
-  const isEmailFlow = step === "email" || step === "emailOtp"
-  const inputBox = "flex overflow-hidden rounded-xl border border-slate-300 focus-within:ring-2 focus-within:ring-emerald-500"
-  const primaryButton =
-    "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-60"
-
-  const codeForm = (onSubmit, sentTo, onResend, onChange) => (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <p className="text-sm text-slate-600">
-        We sent a code to <span className="font-semibold">{sentTo}</span>.{" "}
-        <button type="button" onClick={onChange} className="font-medium text-emerald-700">
-          Change
-        </button>
-      </p>
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium">Code</span>
-        <input
-          value={otp}
-          onChange={(e) => setOtp(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          className="h-12 w-full rounded-xl border border-slate-300 px-3 text-center text-xl tracking-[0.4em] outline-none focus:ring-2 focus:ring-emerald-500"
-          autoFocus
-        />
-      </label>
-      {devOtp && <p className="text-xs text-slate-400">Test code: {devOtp}</p>}
-      {error && <p className="text-sm text-rose-600">{error}</p>}
-      <button type="submit" disabled={busy} className={primaryButton}>
-        {busy && <Loader2 className="h-4 w-4 animate-spin" />} Verify
-      </button>
-      <button
-        type="button"
-        onClick={onResend}
-        disabled={cooldown > 0 || busy}
-        className="w-full text-sm text-slate-500 disabled:opacity-60"
-      >
-        {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
-      </button>
+  const codeForm = (onSubmit, onResend) => (
+    <form key="code" onSubmit={onSubmit} noValidate>
+      <Field
+        label="Code"
+        type="text"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        autoFocus
+        value={otp}
+        onChange={(e) => setOtp(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
+      />
+      {devOtp && <p className="qd-auth-note">Test code: {devOtp}</p>}
+      <Notice>{error}</Notice>
+      <Submit busy={busy} disabled={busy}>Continue</Submit>
+      <Resend seconds={cooldown} onClick={onResend} disabled={busy} />
     </form>
   )
 
+  const onCode = step === "otp" || step === "emailOtp"
+  const sentTo = step === "otp" ? `+91 ${digits}` : web?.maskedPhone ? `your registered mobile ${web.maskedPhone}` : "your registered mobile"
+  const title = onCode ? "Enter your code" : isRegister ? `Register your ${label.toLowerCase()}` : `${label} sign in`
+  const intro = onCode
+    ? <>We sent a code to <b>{sentTo}</b>. <button type="button" className="qd-text-btn" onClick={() => goTo(step === "otp" ? "phone" : "email")}>Change</button></>
+    : isRegister
+      ? "We'll send a code to your mobile. This number becomes your sign-in."
+      : step === "email"
+        ? "Use your registered email and password. We'll send a code to your mobile."
+        : inApp
+          ? "Enter your mobile number. If it's new, we'll take you through registration."
+          : "Enter your registered mobile number and we'll send you a code."
+
   return (
-    <div className="mx-auto max-w-md space-y-6">
-      <Link to="/partner" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
-        <ArrowLeft className="h-4 w-4" /> Back
-      </Link>
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          {isRegister ? `Register your ${label.toLowerCase()}` : `${label} partner sign in`}
-        </h1>
-        <p className="mt-1 text-slate-600">
-          {isRegister
-            ? "Verify your mobile number to start your application. This number becomes your sign-in."
-            : isEmailFlow
-              ? "Sign in with your registered email and password. We'll send a code to your registered mobile."
-              : inApp
-                ? <>Sign in with your mobile number. If it is new, we&rsquo;ll take you through registration.</>
-                : "Sign in with your registered mobile number."}
-        </p>
-      </div>
-
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        {step === "email" && (
-          <form onSubmit={startWebLogin} className="space-y-4" noValidate>
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium">Email ID</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => { setEmail(e.target.value); if (error) setError("") }}
-                autoComplete="username"
-                placeholder="you@gmail.com"
-                className="h-12 w-full rounded-xl border border-slate-300 px-3 text-base outline-none focus:ring-2 focus:ring-emerald-500"
-                autoFocus
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium">Password</span>
-              <div className={inputBox}>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => { setPassword(e.target.value); if (error) setError("") }}
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                  className="h-12 min-w-0 flex-1 px-3 text-base outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="px-3 text-slate-500 hover:text-slate-800"
-                >
-                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                </button>
-              </div>
-            </label>
-            {error && <p className="text-sm text-rose-600">{error}</p>}
-            <button type="submit" disabled={busy || !email.trim() || !password} className={primaryButton}>
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />} Continue
-            </button>
-            <p className="text-center text-sm text-slate-600">
-              No password yet?{" "}
-              <button type="button" onClick={() => goTo("phone")} className="font-medium text-emerald-700">
-                Sign in with your mobile number
-              </button>
+    <AuthFrame
+      tone={type === "medical" ? "blue" : "green"}
+      art={type === "medical" ? "medical" : "dailyneeds"}
+      heading="Your shop, online."
+      line={isRegister ? "We check every application before it goes live." : "Your products, stock and orders in one place."}
+      progress={onCode ? 0.5 : 0}
+      title={title}
+      intro={intro}
+      home={inApp ? "" : "/"}
+      back={{ to: "/partner", label: inApp ? "Back" : "All partners" }}
+    >
+      {step === "email" && (
+        <form key="email" onSubmit={startWebLogin} noValidate>
+          <Field
+            label="Email"
+            type="email"
+            autoComplete="username"
+            placeholder="you@example.com"
+            autoFocus
+            value={email}
+            onChange={(e) => { setEmail(e.target.value); if (error) setError("") }}
+          />
+          <PasswordField
+            label="Password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => { setPassword(e.target.value); if (error) setError("") }}
+          />
+          <Notice>{error}</Notice>
+          <Submit busy={busy} disabled={busy || !email.trim() || !password}>Continue</Submit>
+          <p className="qd-auth-note">
+            No password yet? <button type="button" className="qd-text-btn" onClick={() => goTo("phone")}>Use your mobile number</button>
+          </p>
+        </form>
+      )}
+      {step === "phone" && (
+        <form key="phone" onSubmit={sendOtp} noValidate>
+          <Field
+            label="Mobile number"
+            prefix="+91"
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel-national"
+            placeholder="10-digit number"
+            autoFocus
+            value={phone}
+            onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, "").slice(0, 10))}
+          />
+          <Notice>{error}</Notice>
+          <Submit busy={busy} disabled={busy}>Send code</Submit>
+          {!inApp && !isRegister && (
+            <p className="qd-auth-note">
+              Have a password? <button type="button" className="qd-text-btn" onClick={() => goTo("email")}>Use your email</button>
             </p>
-          </form>
-        )}
-
-        {step === "emailOtp" &&
-          codeForm(
-            verifyWebOtp,
-            web?.maskedPhone ? `your registered mobile ${web.maskedPhone}` : "your registered mobile",
-            resendWebOtp,
-            () => goTo("email"),
           )}
-
-        {step === "phone" && (
-          <form onSubmit={sendOtp} className="space-y-4">
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium">Mobile number</span>
-              <div className={inputBox}>
-                <span className="flex items-center bg-slate-50 px-3 text-sm text-slate-500">+91</span>
-                <input
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, "").slice(0, 10))}
-                  inputMode="numeric"
-                  autoComplete="tel-national"
-                  placeholder="98765 43210"
-                  className="h-12 w-full px-3 text-base outline-none"
-                  autoFocus
-                />
-              </div>
-            </label>
-            {error && <p className="text-sm text-rose-600">{error}</p>}
-            <button type="submit" disabled={busy} className={primaryButton}>
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />} Send code
-            </button>
-            {!inApp && !isRegister && (
-              <p className="text-center text-sm text-slate-600">
-                Have a password?{" "}
-                <button type="button" onClick={() => goTo("email")} className="font-medium text-emerald-700">
-                  Sign in with email and password
-                </button>
-              </p>
-            )}
-          </form>
-        )}
-
-        {step === "otp" && codeForm(verify, `+91 ${digits}`, sendOtp, () => goTo("phone"))}
-      </div>
-
-      {!inApp && (
-        <p className="text-center text-sm text-slate-600">
+        </form>
+      )}
+      {step === "emailOtp" && codeForm(verifyWebOtp, resendWebOtp)}
+      {step === "otp" && codeForm(verify, sendOtp)}
+      {!inApp && !onCode && (
+        <p className="qd-auth-note" style={{ marginTop: 18 }}>
           {isRegister ? "Already registered? " : `New ${label.toLowerCase()}? `}
-          <Link
-            to={isRegister ? `/partner/login/${type}` : `/partner/register/${type}`}
-            className="font-semibold text-emerald-700"
-          >
-            {isRegister ? "Sign in" : "Register here"}
-          </Link>
+          <Link to={isRegister ? `/partner/login/${type}` : `/partner/register/${type}`}>{isRegister ? "Sign in" : "Register"}</Link>
         </p>
       )}
-    </div>
+    </AuthFrame>
   )
 }

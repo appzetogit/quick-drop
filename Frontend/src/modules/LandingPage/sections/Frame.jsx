@@ -13,6 +13,8 @@ export function Go({ href, children, ...rest }) {
   return <a href={href} {...(outside ? { target: "_blank", rel: "noreferrer" } : {})} {...rest}>{children}</a>
 }
 
+// After signing in, straight to ordering on this site.
+const AFTER_SIGN_IN = { from: { pathname: "/order" } }
 const NAV = ["services", "how", "earn", "faq"]
 
 export function Header({ content, visible }) {
@@ -39,7 +41,7 @@ export function Header({ content, visible }) {
         </Link>
         <nav className="qd-nav" aria-label="Main">
           {links.map((id) => <a key={id} href={`#${id}`}>{SECTION_LABELS[id]}</a>)}
-          <Link to="/login">Sign in</Link>
+          <Link to="/login" state={AFTER_SIGN_IN}>Sign in</Link>
         </nav>
         <Go href={content.hero.button_href} className="qd-btn qd-btn-sm">{content.hero.button_label}</Go>
         <button ref={toggle} type="button" className="qd-menu-btn" aria-expanded={open} aria-controls="qd-menu" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((v) => !v)}>
@@ -49,7 +51,7 @@ export function Header({ content, visible }) {
       {open && (
         <nav id="qd-menu" className="qd-menu" aria-label="Menu">
           {links.map((id) => <a key={id} href={`#${id}`} onClick={() => setOpen(false)}>{SECTION_LABELS[id]}</a>)}
-          <Link to="/login">Sign in</Link>
+          <Link to="/login" state={AFTER_SIGN_IN}>Sign in</Link>
         </nav>
       )}
     </header>
