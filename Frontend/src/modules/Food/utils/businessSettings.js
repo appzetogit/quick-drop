@@ -127,7 +127,8 @@ export const updateFavicon = (url) => {
  */
 export const updateTitle = (companyName) => {
   if (typeof document !== 'undefined') {
-    document.title = normalizeCompanyName(companyName);
+    // The home page sets its own title (Master > Website Home Page).
+    if (window.location.pathname !== "/") document.title = normalizeCompanyName(companyName);
   }
 };
 

@@ -209,7 +209,8 @@ export const SettingsProvider = ({ children }) => {
     if (lowerAppName.includes('eqosy') || lowerAppName.includes('appzeto') || lowerAppName.includes('rideon') || lowerAppName.includes('rydon') || lowerAppName.includes('k9')) {
       appName = 'Quick Drop';
     }
-    document.title = appName;
+    // The home page sets its own title (Master > Website Home Page).
+    if (window.location.pathname !== "/") document.title = appName;
 
     const favicons = settings.customization?.favicons || {};
     const favicon = favicons[activeModule] || settings.general?.favicon || settings.customization?.favicon;
