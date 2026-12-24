@@ -100,6 +100,23 @@ export default function RestaurantReviews() {
     )
   }
 
+  // Format date and time. Used by the table but never defined here, so the
+  // page crashed ("formatDateTime is not defined") as soon as it had a review
+  // to show. Same format as Deliveryman Reviews.
+  const formatDateTime = (dateString) => {
+    if (!dateString) return 'N/A'
+    try {
+      const date = new Date(dateString)
+      const day = date.getDate().toString().padStart(2, '0')
+      const month = date.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()
+      const year = date.getFullYear()
+      const time = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
+      return `${day} ${month} ${year}, ${time}`
+    } catch (e) {
+      return 'Invalid Date'
+    }
+  }
+
   const renderStars = (rating) => {
     const stars = []
     const count = Math.floor(rating || 0)
