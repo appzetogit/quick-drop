@@ -1466,7 +1466,11 @@ export async function updateOrderStatusRestaurant(
   }
 
   order.orderStatus = orderStatus;
-  if (note && String(note).trim()) {
+  // order.note is the customer's own instruction. A status remark belongs in the
+  // history below: the admin's "Updated by admin" was replacing "no onion" for the
+  // kitchen and the rider alike. A cancellation still writes it, because the
+  // customer's order screen reads the reason from here.
+  if (note && String(note).trim() && String(orderStatus).startsWith("cancel")) {
     order.note = String(note).trim();
   }
 
@@ -1518,7 +1522,7 @@ export async function updateOrderStatusRestaurant(
         orderMongoId: order._id?.toString?.(),
         orderId: order._id.toString(),
         orderStatus: order.orderStatus,
-        note: order.note || note || "",
+        note: order.note || "",
         title,
         message: body,
       };

@@ -4444,6 +4444,13 @@ export const approveDriverWithdrawalRequest = async (requestId, adminId = null) 
       throw new ApiError(400, 'Driver wallet balance is not enough for this withdrawal');
     }
 
+    // Asked for before the cash was collected: the wallet now covers that cash.
+    const { getRiderFinance } = await import('../../../../core/finance/riderFinance.service.js');
+    const finance = await getRiderFinance(driver._id, { driverWallet: driver.wallet || null });
+    if (finance.cashHold > 0 && requestAmount > finance.walletBalance - finance.cashHold) {
+      throw new ApiError(400, `Driver is holding Rs ${finance.cashHold} in cash. It must be deposited before this withdrawal is approved.`);
+    }
+
     const walletResult = await applyDriverWalletAdjustment({
       driverId: driver._id,
       amount: -requestAmount,

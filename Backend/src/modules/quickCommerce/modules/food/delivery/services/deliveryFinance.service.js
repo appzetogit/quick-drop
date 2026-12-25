@@ -177,6 +177,7 @@ export const getDeliveryPartnerWalletEnhanced = async (deliveryPartnerId) => {
     return {
         totalBalance: Math.round((totalEarned + totalBonus + finance.breakdown.taxi.walletPortion) * 100) / 100,
         pocketBalance: finance.walletBalance, // ONE balance, available to withdraw
+        cashHold: finance.cashHold, // wallet money covering cash above the set limit
         cashInHand: finance.cashInHand, // combined cash owed back to the platform
         totalWithdrawn, // Actually paid out
         pendingWithdrawals, // In process
@@ -209,6 +210,9 @@ export const requestDeliveryWithdrawal = async (deliveryPartnerId, payload) => {
     }
     if (amount > wallet.pocketBalance) {
         throw new ValidationError('Insufficient balance for this withdrawal');
+    }
+    if (wallet.cashHold > 0 && amount > wallet.pocketBalance - wallet.cashHold) {
+        throw new ValidationError(`You are holding ₹${wallet.cashHold} in cash. Deposit it to withdraw this amount.`);
     }
 
     const partnerId = new mongoose.Types.ObjectId(deliveryPartnerId);
