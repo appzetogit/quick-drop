@@ -407,13 +407,13 @@ export async function getRestaurantFinance(restaurantId, query = {}) {
         // seller was shown a zero balance they could not withdraw.
         wallet: currentCycle,
         currentCycle,
-        // Total / Paid / Outstanding for the restaurant dashboard. Withdrawal
-        // requests are off for restaurants: the admin settles what is owed.
+        // Total / Paid / Outstanding for the restaurant dashboard. The admin settles
+        // what is owed; a restaurant may also ask for it (withdrawal.controller.js).
         payoutSummary: {
             totalPayable: lifetimeEarnings,
             paid: totalApprovedWithdrawals,
             outstanding: Math.max(0, Math.round((Number(unpaidBalance) || 0) * 100) / 100),
-            withdrawalsEnabled: false,
+            withdrawalsEnabled: true,
         },
         paymentsReceived,
         invoiceSummary,

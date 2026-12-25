@@ -842,8 +842,8 @@ export default function HubFinance() {
               )
             })()}
 
-            {/* Restaurants are paid by Quick Drop (admin settlement): no withdrawal
-                requests. The server says so with payoutSummary; quick-commerce
+            {/* Restaurants are paid by Quick Drop (admin settlement), and can
+                also ask for a withdrawal. The server sends payoutSummary; quick-commerce
                 stores do not send it and keep the withdraw flow below. */}
             {financeData?.payoutSummary && (() => {
               const ps = financeData.payoutSummary
@@ -866,9 +866,46 @@ export default function HubFinance() {
                       ))}
                     </div>
                     <p className="mt-2 text-xs text-gray-500">
-                      This cycle so far: {formatCurrency(financeData?.currentCycle?.totalEarnings || 0)} from {financeData?.currentCycle?.totalOrders || 0} {financeData?.currentCycle?.totalOrders === 1 ? "order" : "orders"}. No request needed: Quick Drop pays you directly.
+                      This cycle so far: {formatCurrency(financeData?.currentCycle?.totalEarnings || 0)} from {financeData?.currentCycle?.totalOrders || 0} {financeData?.currentCycle?.totalOrders === 1 ? "order" : "orders"}. Quick Drop pays you at each settlement{ps.withdrawalsEnabled ? "; you can also request a withdrawal below" : ""}.
                     </p>
                   </div>
+                  {ps.withdrawalsEnabled && (() => {
+                    // Approved ones are payments, listed under Payments received.
+                    const requests = withdrawalRequests.filter((r) => String(r?.status || "").toLowerCase() !== "approved")
+                    const canWithdraw = !loading && withdrawableAmount > 0
+                    return (
+                      <div>
+                        <h2 className="text-base font-bold text-gray-900 mb-3">Withdraw</h2>
+                        <div className="bg-white rounded-lg p-4">
+                          <p className="text-xs text-gray-500">Available to withdraw</p>
+                          <p className="mt-1 text-2xl font-bold text-gray-900">{loading ? "…" : formatCurrency(withdrawableAmount)}</p>
+                          <button
+                            type="button"
+                            onClick={() => setShowWithdrawalModal(true)}
+                            disabled={!canWithdraw}
+                            className={`w-full py-3 px-4 rounded-lg font-semibold flex items-center justify-center gap-2 mt-4 transition-colors ${canWithdraw ? "bg-black text-white hover:bg-gray-800" : "bg-gray-200 text-gray-500 cursor-not-allowed"}`}
+                          >
+                            <Wallet className="h-5 w-5" />
+                            Withdraw
+                          </button>
+                          {requests.length > 0 && (
+                            <div className="mt-4 divide-y divide-gray-100 border-t border-gray-100">
+                              {requests.slice(0, 8).map((r) => (
+                                <div key={r._id || r.id} className="flex items-start justify-between gap-3 py-3 last:pb-0">
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-gray-900">{formatCurrency(r.amount || 0)}</p>
+                                    <p className="text-xs text-gray-500 mt-0.5">Requested {formatDateTime(r.createdAt)}</p>
+                                    {r.rejectionReason ? <p className="text-xs text-gray-500 mt-0.5">{r.rejectionReason}</p> : null}
+                                  </div>
+                                  <span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold ${getWithdrawalStatusClass(r.status)}`}>{formatWithdrawalStatus(r.status)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })()}
                   <div id="payments-received" className="scroll-mt-20">
                     <h2 className="text-base font-bold text-gray-900 mb-3">Payments received</h2>
                     <div className="bg-white rounded-lg p-4">

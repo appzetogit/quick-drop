@@ -126,7 +126,8 @@ function PayoutCycleBox({ onRan }) {
   )
 }
 
-export default function RestaurantWithdraws() {
+/** `embedded`: shown as a tab of Restaurant Settlement, which has the page padding. */
+export default function RestaurantWithdraws({ embedded = false }) {
   const [activeTab, setActiveTab] = useState("All")
   const [searchQuery, setSearchQuery] = useState("")
   const [withdraws, setWithdraws] = useState([])
@@ -164,7 +165,7 @@ export default function RestaurantWithdraws() {
     try {
       setLoading(true)
       const status = activeTab === "All" ? undefined : activeTab
-      const response = await adminAPI.getWithdrawalRequests({ status, search: searchQuery || undefined })
+      const response = await adminAPI.getWithdrawalRequests({ status, search: searchQuery || undefined, limit: 500 })
       if (response.data?.success) {
         setWithdraws(response.data.data?.requests || [])
       } else {
@@ -412,8 +413,8 @@ export default function RestaurantWithdraws() {
   }
 
   return (
-    <div className="p-4 lg:p-6 bg-slate-50 min-h-screen">
-      <div className="max-w-7xl mx-auto">
+    <div className={embedded ? "" : "p-4 lg:p-6 bg-slate-50 min-h-screen"}>
+      <div className={embedded ? "" : "max-w-7xl mx-auto"}>
         {/* Header */}
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">

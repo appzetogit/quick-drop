@@ -5,8 +5,6 @@ import { getRestaurantFinance } from '../services/restaurantFinance.service.js';
 import { withFinanceLock, restaurantWithdrawalLockKey } from '../../../../core/finance/financeLock.js';
 import { alertAdmins, ALERT_KINDS, line, rupees } from '../../../../core/notifications/adminAlerts.js';
 
-const WITHDRAWAL_REQUESTS_OFF = true;
-
 export const createWithdrawalRequestController = async (req, res, next) => {
     try {
         const restaurantId = req.user?.userId;
@@ -14,11 +12,9 @@ export const createWithdrawalRequestController = async (req, res, next) => {
         const parsedAmount = Number(amount);
 
         if (!restaurantId) return sendError(res, 401, 'Restaurant authentication required');
-        // Restaurants no longer request payouts: Quick Drop settles what is owed
-        // and the payment shows under Payments received.
-        if (WITHDRAWAL_REQUESTS_OFF) {
-            return sendError(res, 403, 'Payout requests are no longer needed. Quick Drop pays your earnings directly; see Payments received for every payment.');
-        }
+        // Alongside Admin > Restaurant settlement, not instead of it. Both draw on
+        // the same unpaid balance under the same lock, and a settlement payment is
+        // refused while a request waits, so the same money is not paid twice.
         if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) return sendError(res, 400, 'Invalid withdrawal amount');
 
         /*

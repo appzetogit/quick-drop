@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { AlertTriangle, ArrowLeft, CheckCircle2, Download, Loader2, Lock, PauseCircle, PlayCircle, RefreshCw } from "lucide-react"
-import { settlementAPI } from "@food/api"
+import { adminAPI, settlementAPI } from "@food/api"
+import RestaurantWithdraws from "./RestaurantWithdraws"
 import { downloadSettlementPdf } from "./settlementPdf"
 
 /*
@@ -86,7 +87,12 @@ export default function RestaurantSettlement() {
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(false)
   // "due": who is owed money now (Approve = pay, dated today). "period": one cycle or date range.
+  // "requests": withdrawals the restaurants asked for, and every past one.
   const [view, setView] = useState("due")
+  const [waiting, setWaiting] = useState(0)
+  useEffect(() => {
+    adminAPI.getWithdrawalRequests({ status: "pending", limit: 1 }).then((r) => setWaiting(Number(r?.data?.data?.total) || 0)).catch(() => {})
+  }, [view])
 
   useEffect(() => {
     settlementAPI.restaurants().then((r) => setRestaurants(r?.data?.data || [])).catch(() => toast.error("Could not load restaurants"))
@@ -153,7 +159,7 @@ export default function RestaurantSettlement() {
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Restaurant settlement</h1>
             <p className="mt-1 max-w-3xl text-sm text-slate-600">
-              Restaurants no longer request withdrawals. Pay what each one is owed from Due for payment, or settle any cycle or date range from By period.
+              Pay what each restaurant is owed from Due for payment, or settle any cycle or date range from By period. Withdrawals a restaurant asks for itself are under Withdrawal requests.
             </p>
           </div>
           {view === "period" && (
@@ -164,7 +170,7 @@ export default function RestaurantSettlement() {
         </div>
 
         <div role="tablist" aria-label="Settlement view" className="flex gap-6 border-b border-slate-200">
-          {[["due", "Due for payment"], ["period", "By period"]].map(([k, label]) => (
+          {[["due", "Due for payment"], ["period", "By period"], ["requests", `Withdrawal requests${waiting ? ` (${waiting})` : ""}`]].map(([k, label]) => (
             <button
               key={k}
               type="button"
@@ -177,6 +183,8 @@ export default function RestaurantSettlement() {
             </button>
           ))}
         </div>
+
+        {view === "requests" && <RestaurantWithdraws embedded />}
 
         {view === "due" && (
           <DuePanel
