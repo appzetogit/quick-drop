@@ -228,6 +228,7 @@ export const getDeliveryPartnerWalletEnhanced = async (deliveryPartnerId) => {
         // What may actually be withdrawn: balance minus the locked security deposit.
         // Equals pocketBalance when no security is required/locked.
         withdrawableBalance: finance.withdrawableBalance,
+        cashHold: finance.cashHold,
         cashInHand: finance.cashInHand, // combined cash owed back to the platform
         totalWithdrawn, // Actually paid out
         pendingWithdrawals, // In process
@@ -300,6 +301,9 @@ export const requestDeliveryWithdrawal = async (deliveryPartnerId, payload) => {
          */
         if (amount > wallet.withdrawableBalance) {
             const locked = Number(wallet.lockedSecurity) || 0;
+            if ((Number(wallet.cashHold) || 0) > locked) {
+                throw new ValidationError(`You can withdraw up to ₹${wallet.withdrawableBalance} while you hold ₹${wallet.cashHold} in cash. Deposit the cash to withdraw more.`);
+            }
             throw new ValidationError(
                 locked > 0
                     ? `You can withdraw up to ₹${wallet.withdrawableBalance}. ₹${locked} is held as a non-refundable security deposit.`

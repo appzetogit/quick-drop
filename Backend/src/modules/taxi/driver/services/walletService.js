@@ -184,6 +184,7 @@ export const serializeDriverWallet = async (driver) => {
     cashInHand: finance.cashInHand,
     cashLimit: finance.cashLimit,
     availableCashLimit: finance.availableCashLimit,
+    cashHold: finance.cashHold,
     minimumBalanceForOrders: finance.rules.minimumBalanceForOrders,
     availableForOrders: finance.availableForOrders,
     isWalletEnabled: finance.rules.isWalletEnabled,

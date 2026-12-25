@@ -4683,6 +4683,10 @@ export const createDriverWithdrawalRequest = async (req, res) => {
     throw new ApiError(400, "Withdrawal amount cannot exceed current balance");
   }
 
+  if (wallet.cashHold > 0 && amount > Number(wallet.balance || 0) - wallet.cashHold) {
+    throw new ApiError(400, `You are holding Rs ${wallet.cashHold} in cash. Deposit it to withdraw this amount.`);
+  }
+
   const pendingRequest = await WithdrawalRequest.findOne({
     driver_id: req.auth.sub,
     amount,

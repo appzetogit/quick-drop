@@ -228,6 +228,19 @@ export const resolveSharedCashLimit = async ({ partnerId } = {}) => {
                 source: 'Bike-taxi riders (Platform settings)',
                 level: 'global',
             };
+        } else if (resolved.configuredCashLimit > 0 && legacy > resolved.configuredCashLimit) {
+            /*
+             * Never below what a customer may order in cash (client, 2026-12-25).
+             * With customers allowed Rs 2,100 and riders Rs 1,500, a cash order in
+             * between was accepted at checkout and then no rider could be given it.
+             * A limit of 0 (none) and a limit set for one rider are left alone.
+             */
+            resolved = {
+                ...resolved,
+                configuredCashLimit: legacy,
+                cashLimit: resolved.enforce ? legacy : 0,
+                source: 'Customer cash order limit (Food settings)',
+            };
         }
     }
     return {
@@ -297,6 +310,28 @@ const resolveSecurityDeposited = async (partnerIds) => {
         logger.warn(`resolveSecurityDeposited unavailable: ${err.message}`);
         return 0;
     }
+};
+
+/**
+ * The limit actually applied, and the wallet money held against cash. Pure.
+ *
+ * What the platform already owes a rider covers the cash they carry, so they may
+ * hold up to their wallet balance when that is more than the set limit (client,
+ * 2026-12-25: Rs 10,000 in the wallet, yet no orders past Rs 1,500 of cash).
+ * The higher of the two, not the sum: past the set limit every rupee held is
+ * backed by one in the wallet.
+ *
+ * `cashHold` keeps that true. Once a rider holds more than the set limit, the
+ * wallet money covering it cannot be withdrawn until the cash is deposited;
+ * otherwise they could withdraw it and be left holding both.
+ */
+export const cashLimitWithWallet = ({ setLimit, walletBalance, cashInHand }) => {
+    const base = Math.max(0, Number(setLimit) || 0);
+    if (base <= 0) return { cashLimit: 0, cashHold: 0 }; // 0 = no limit
+    return {
+        cashLimit: Math.max(base, round2(walletBalance)),
+        cashHold: cashInHand > base ? round2(cashInHand) : 0,
+    };
 };
 
 /** The taxi wallet rules, read straight from app settings to avoid a cycle. */
@@ -638,6 +673,7 @@ export const getRiderFinance = async (anyId, { driverWallet = null } = {}) => {
     // One cash-in-hand: platform money in their pocket, whichever stream collected it.
     // Clamped once, after summing -- see the note on cashInHandRaw.
     const cashInHand = Math.max(0, round2(taxi.cashHeldPortion + delivery.cashInHandRaw));
+    const { cashLimit, cashHold } = cashLimitWithWallet({ setLimit: limits.cashLimit, walletBalance, cashInHand });
 
     /*
      * Refundable security deposit (delivery / food+quick). Inert while the
@@ -654,7 +690,7 @@ export const getRiderFinance = async (anyId, { driverWallet = null } = {}) => {
     // paid it in the app (a Completed deposit row) or an admin credited it.
     const heldSecurity = Math.max(round2(securityDeposited), Math.min(requiredSecurityDeposit, walletBalance));
     const lockedSecurity = Math.max(0, Math.min(heldSecurity, requiredSecurityDeposit));
-    const withdrawableBalance = Math.max(0, round2(walletBalance - lockedSecurity));
+    const withdrawableBalance = Math.max(0, round2(walletBalance - Math.max(lockedSecurity, cashHold)));
     const securityMet = requiredSecurityDeposit <= 0 || heldSecurity >= requiredSecurityDeposit;
 
     // Food + taxi rider with the security deposit fully paid: no ride minimum.
@@ -666,7 +702,7 @@ export const getRiderFinance = async (anyId, { driverWallet = null } = {}) => {
         rideMinimumWaived,
         taxiSigned: taxi.signed,
         cashInHand,
-        cashLimit: limits.cashLimit,
+        cashLimit,
         rules,
         snapshotBlocked: Boolean(wallet?.isBlocked),
         takesRides,
@@ -674,7 +710,7 @@ export const getRiderFinance = async (anyId, { driverWallet = null } = {}) => {
 
     // How much more work they can take on: whichever of the two gates binds first.
     const taxiHeadroom = rideMinimumWaived ? Infinity : round2(taxi.signed - rules.minimumBalanceForOrders);
-    const cashHeadroom = limits.cashLimit > 0 ? round2(limits.cashLimit - cashInHand) : Infinity;
+    const cashHeadroom = cashLimit > 0 ? round2(cashLimit - cashInHand) : Infinity;
     const availableForOrders = Math.max(0, Math.min(taxiHeadroom, cashHeadroom));
 
     return {
@@ -686,8 +722,11 @@ export const getRiderFinance = async (anyId, { driverWallet = null } = {}) => {
         // The unified figures. Every screen shows these.
         walletBalance,
         cashInHand,
-        cashLimit: limits.cashLimit,
-        availableCashLimit: Math.max(0, round2(limits.cashLimit - cashInHand)),
+        cashLimit,
+        // The limit before the wallet raised it, and the wallet money held for cash.
+        setCashLimit: limits.cashLimit,
+        cashHold,
+        availableCashLimit: Math.max(0, round2(cashLimit - cashInHand)),
         availableForOrders: Number.isFinite(availableForOrders) ? availableForOrders : 0,
         isBlocked: block.isBlocked,
         blockReason: block.reason,
