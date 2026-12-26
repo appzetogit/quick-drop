@@ -19,14 +19,21 @@ const isActive = (v) => v?.active !== false && v?.active !== 0 && v?.status !== 
 /**
  * Vehicles for a ride ("taxi" or "both") or a parcel ("delivery" or "both").
  * For a parcel with a goods type chosen, only vehicles that goods type allows.
+ * `modules` are the admin's app modules (Bike Taxi, Car Taxi, ...): a vehicle
+ * assigned to modules is offered only while one of them, for this kind of trip,
+ * is switched on. A vehicle in no module is always offered, as in the app.
  */
-export const vehiclesFor = (types, kind, goodsType = null) => {
+export const vehiclesFor = (types, kind, goodsType = null, modules = null) => {
+  const on = modules?.length
+    ? modules.filter((m) => isActive(m) && [kind === "parcel" ? "delivery" : "taxi", "both"].includes(String(m.transport_type || "").toLowerCase())).map((m) => String(m._id || m.id))
+    : null
+  const inModule = (v) => !on || !v.app_modules?.length || v.app_modules.some((id) => on.includes(String(id?._id || id)))
   const wanted = kind === "parcel" ? ["delivery", "both"] : ["taxi", "both"]
   const allowed = goodsType?.goods_types_for
     ? String(goodsType.goods_types_for).split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)
     : null
   return (types || []).filter(
-    (v) => isActive(v) && wanted.includes(String(v.transport_type || "").toLowerCase()) && (!allowed || allowed.includes(String(v.name || "").toLowerCase())),
+    (v) => isActive(v) && inModule(v) && wanted.includes(String(v.transport_type || "").toLowerCase()) && (!allowed || allowed.includes(String(v.name || "").toLowerCase())),
   )
 }
 

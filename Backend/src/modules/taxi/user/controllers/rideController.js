@@ -3,6 +3,7 @@ import { razorpayKeyId, razorpayKeySecret } from '../../../../core/settings/plat
 import { safeSignatureEqual } from '../../../../utils/safeCompare.js';
 import mongoose from 'mongoose';
 import { ApiError } from '../../../../utils/ApiError.js';
+import { buildCustomerBill } from '../../common/customerBill.js';
 import { mirrorTaxiPayment } from '../../services/paymentMirror.service.js';
 import { normalizePoint } from '../../../../utils/geo.js';
 import { resolveConfiguredGatewayCredentials } from '../../services/paymentGatewayService.js';
@@ -499,7 +500,11 @@ export const getRideById = async (req, res) => {
 
   res.json({
     success: true,
-    data: serializeRideRealtime(ride),
+    data: {
+      ...serializeRideRealtime(ride),
+      // The customer's bill, line by line; the driver has their own earnings.
+      ...(req.auth.role === 'user' ? { bill: buildCustomerBill(ride) } : {}),
+    },
   });
 };
 

@@ -6,6 +6,7 @@ import { dateTime, rupees } from "../lib/format"
 import { storedUser } from "../lib/session"
 import { Badge, Button, Card, Modal, cx } from "../components/ui"
 import RouteMap from "../components/RouteMap"
+import FareBill, { rideLines } from "./FareBill"
 import { CANCEL_REASONS, canBoost, canRate, isLive, isScheduledLater, needsOnlinePayment, phaseOf, toPoint } from "./taxi"
 
 const POLL_MS = 4000
@@ -194,6 +195,8 @@ export default function RideTracker({ id, parcel = false, onDone }) {
             <div className="flex gap-2"><dt className="w-14 shrink-0 text-slate-500">To</dt><dd>{ride.dropAddress || "—"}</dd></div>
             <div className="flex gap-2"><dt className="w-14 shrink-0 text-slate-500">Fare</dt><dd className="font-semibold">{rupees(ride.fare)}{Number(ride.promo?.discountAmount ?? ride.promo?.discount_amount) > 0 && <span className="ml-1 font-normal text-emerald-700">(saved {rupees(ride.promo.discountAmount ?? ride.promo.discount_amount)})</span>} <span className="font-normal text-slate-500">· {ride.paymentMethod === "online" ? "pay online" : "cash"}</span></dd></div>
           </dl>
+
+          {ride.bill && phase !== "cancelled" && <FareBill lines={rideLines(ride.bill)} total={ride.bill.total} />}
 
           {canBoost(ride) && !later && (
             <Button variant="secondary" className="w-full" onClick={boost} loading={busy === "boost"}><TrendingUp className="h-4 w-4" /> Raise fare by {rupees(ride.bidStepAmount)} to find a driver faster</Button>

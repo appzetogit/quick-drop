@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Link, useParams } from "react-router-dom"
+import { Link, useParams, useSearchParams } from "react-router-dom"
 import { ArrowLeft, Clock, MapPin, Search, Star, UtensilsCrossed } from "lucide-react"
 import { api, errorText } from "../lib/api"
 import { imageUrl, rupees } from "../lib/format"
@@ -61,6 +61,8 @@ function MenuItem({ item, store, catalogue, onCustomise, onAdded }) {
 
 export default function RestaurantPage() {
   const { id } = useParams()
+  const [params, setParams] = useSearchParams()
+  const dishId = params.get("dish")
   const [state, setState] = useState({ loading: true, error: "", restaurant: null, sections: [], addons: [] })
   const [query, setQuery] = useState("")
   const [vegOnly, setVegOnly] = useState(false)
@@ -98,6 +100,16 @@ export default function RestaurantPage() {
 
   const r = state.restaurant
   const store = useMemo(() => (r ? { id: String(r._id || id), name: r.restaurantName || r.name, raw: r } : null), [r, id])
+
+  // Opened from a dish on the food page: show that dish, once, ready to add.
+  useEffect(() => {
+    if (!dishId || !store || state.loading) return
+    const dish = state.sections.flatMap((s) => s.items).find((i) => String(i.id || i._id) === dishId)
+    if (dish && isAvailable(dish) && isOrderable(store.raw)) setDialogItem(dish)
+    else if (dish) setQuery(dish.name)
+    setParams({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dishId, store, state.loading])
 
   const sections = useMemo(() => {
     const q = query.trim().toLowerCase()

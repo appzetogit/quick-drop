@@ -9,6 +9,7 @@ import { Button, Card, Spinner, cx } from "../components/ui"
 import PlaceInput from "../components/PlaceInput"
 import RouteMap from "../components/RouteMap"
 import RideTracker from "./RideTracker"
+import FareBill, { quoteLines } from "./FareBill"
 import { PayChoice, RecentTrips, VehicleList, useCurrentTrip, useQuotes, useTaxiZone } from "./RidesHome"
 import { activeGoodsTypes, activeSlots, rideId, toLngLat } from "./taxi"
 
@@ -211,6 +212,8 @@ export default function ParcelHome() {
               <PayChoice value={pay} onChange={setPay} />
             </div>
           </div>
+
+          {vehicleId && quotes[vehicleId]?.fare && <FareBill lines={quoteLines(quotes[vehicleId].fare)} total={quotes[vehicleId].fare.total} />}
 
           {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
           <Button size="lg" className="w-full" onClick={book} loading={booking} disabled={!trip.checked || notHere} data-testid="book-parcel">

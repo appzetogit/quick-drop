@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom"
 import FoodHome from "./FoodHome"
@@ -85,6 +85,46 @@ describe("food home", () => {
     expect(query).toMatchObject({ categoryId: "c19", zoneId: "zone1" })
     expect(query.q).toBeUndefined()
     expect(screen.getByRole("heading", { name: "Cat 19" })).toBeInTheDocument()
+  })
+
+  const dish = (id, over = {}) => ({ id, name: `Dish ${id}`, price: 80, foodType: "Veg", restaurantId: "R1", restaurantName: "Sri Nangli", ...over })
+  const shelves = (over = {}) => ({
+    ...base([r("1")]),
+    "GET /food/landing/settings/public": { ninetyNineStoreMaxPrice: 89 },
+    "GET /food/restaurant/public/trending-foods": { foods: [dish("t1"), dish("t2", { variants: [{ id: "v", price: 60 }, { id: "w", price: 120 }] })] },
+    "GET /food/restaurant/public/foods": (_b, url) => ({ foods: url.searchParams.get("promo") === "switch99" ? [dish("n1")] : [dish("plain"), dish("b1", { bogo: { id: "x" } })] }),
+    ...over,
+  })
+
+  it("shows trending dishes and the store named after the admin's price", async () => {
+    const server = fakeServer(shelves())
+    renderHome()
+    const trending = await screen.findByRole("region", { name: "Trending now" })
+    expect(within(trending).getAllByTestId("dish-card")).toHaveLength(2)
+    expect(within(trending).getByText("₹60")).toBeInTheDocument()
+    const store = await screen.findByRole("region", { name: "₹89 Store" })
+    expect(within(store).getByTestId("dish-card")).toHaveAttribute("href", "/order/food/r/R1?dish=n1")
+    expect(server.find("GET", "/food/restaurant/public/trending-foods")[0].query).toMatchObject({ zoneId: "zone1", limit: "12" })
+    expect(server.find("GET", "/food/restaurant/public/foods")[0].query).toMatchObject({ zoneId: "zone1", promo: "switch99" })
+  })
+
+  it("opens a whole shelf and comes back", async () => {
+    fakeServer(shelves())
+    renderHome()
+    await userEvent.click(await screen.findByRole("button", { name: "Buy 1 Get 1 Free" }))
+    expect(await screen.findByText("Dish b1")).toBeInTheDocument()
+    expect(screen.queryByText("Dish plain")).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "All restaurants" }))
+    expect(await screen.findByTestId("restaurant-card")).toBeInTheDocument()
+  })
+
+  it("says when a shelf is empty, and shows no empty rows", async () => {
+    fakeServer(shelves({ "GET /food/restaurant/public/trending-foods": { foods: [] } }))
+    renderHome()
+    await screen.findByRole("region", { name: "₹89 Store" })
+    expect(screen.queryByRole("region", { name: "Trending now" })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Trending now" }))
+    expect(await screen.findByText("Nothing trending right now")).toBeInTheDocument()
   })
 
   it("shows no categories where we do not deliver", async () => {

@@ -77,6 +77,17 @@ describe("ride rules", () => {
     expect(vehiclesFor([bike, sedan, truck], "parcel", { goods_types_for: "Truck" }).map((v) => v.id)).toEqual(["V3"])
   })
 
+  it("offers only vehicles of the ride modules that are switched on", () => {
+    const modules = [{ _id: "bikeTaxi", transport_type: "taxi", active: 1 }, { _id: "carTaxi", transport_type: "taxi", active: 0 }, { _id: "porter", transport_type: "delivery", active: 1 }]
+    const b = { ...bike, app_modules: ["bikeTaxi", "porter"] }
+    const s = { ...sedan, app_modules: ["carTaxi"] }
+    expect(vehiclesFor([b, s], "ride", null, modules).map((v) => v.id)).toEqual(["V1"])
+    expect(vehiclesFor([b, s], "parcel", null, modules).map((v) => v.id)).toEqual(["V1"])
+    // In no module, or the modules couldn't be read: as before.
+    expect(vehiclesFor([b, sedan], "ride", null, modules)).toHaveLength(2)
+    expect(vehiclesFor([b, s], "ride", null, null)).toHaveLength(2)
+  })
+
   it("reads the phase from status and live status", () => {
     expect(phaseOf({ status: "searching" })).toBe("searching")
     expect(phaseOf({ status: "accepted", liveStatus: "arriving" })).toBe("driver")
@@ -109,6 +120,25 @@ describe("rides page", () => {
     expect(quote.body).toMatchObject({ pickup: [76.53, 32.11], drop: [76.55, 32.09], vehicleTypeIds: ["V1", "V2"], transport_type: "taxi" })
     await userEvent.click(screen.getByTestId("book-ride"))
     expect(await screen.findByText("login page")).toBeInTheDocument()
+  })
+
+  it("hides a switched-off module's vehicles and shows the chosen ride's bill", async () => {
+    const full = { baseFare: 30, distanceFare: 48.56, timeFare: 0, weightCharge: 0, serviceTax: 3.93, serviceTaxPercent: 5, platformFee: 7.86, platformFeeGst: 1.41, platformFeeGstPercent: 18, roundOff: 0.24, surge: 0, surgePercent: 0, total: 92 }
+    const server = fakeServer(bookingRoutes({
+      "GET /taxi/users/vehicle-types": { results: [{ ...bike, app_modules: ["M1"] }, { ...sedan, app_modules: ["M2"] }] },
+      "GET /taxi/users/app-modules": { results: [{ _id: "M1", transport_type: "taxi", active: 1 }, { _id: "M2", transport_type: "taxi", active: 0 }] },
+      "POST /taxi/rides/quote": { quotes: [{ vehicleTypeId: "V1", available: true, fare: full }] },
+    }))
+    renderAt("/order/rides", RidesHome)
+    await userEvent.click(screen.getByTestId("ride-pickup"))
+    await userEvent.click(screen.getByTestId("ride-drop"))
+    await userEvent.click(await screen.findByRole("radio", { name: "Bike" }))
+    expect(screen.queryByText("Sedan")).not.toBeInTheDocument()
+    expect(server.find("POST", "/taxi/rides/quote")[0].body.vehicleTypeIds).toEqual(["V1"])
+    const bill = screen.getByTestId("fare-bill")
+    for (const text of ["Base fare", "₹30", "Distance charge", "₹48.56", "Service tax (5%)", "₹3.93", "₹7.86 + 18% GST", "₹9.27", "₹0.24"]) expect(bill).toHaveTextContent(text)
+    expect(bill).not.toHaveTextContent("Time charge")
+    expect(screen.getByTestId("fare-bill-total")).toHaveTextContent("₹92")
   })
 
   it("books a ride and follows it", async () => {
@@ -166,6 +196,20 @@ describe("ride tracker", () => {
     await act(() => vi.advanceTimersByTimeAsync(4100))
     expect(await screen.findByText("On your trip")).toBeInTheDocument()
     vi.useRealTimers()
+  })
+
+  it("shows a booked ride's bill, but not on a cancelled one", async () => {
+    const bill = { tripFare: 118, surge: 0, serviceTax: 5.88, platformFee: 11.77, platformFeeGst: 2.12, rounding: -0.77, waiting: 6, additional: 0, insurance: 0, previousCancellation: 0, promo: 40, total: 103 }
+    fakeServer(bookingRoutes({ "GET /taxi/rides/R1": ride({ status: "completed", fare: 103, bill }) }))
+    const { unmount } = renderAt("/order/rides?ride=R1", RidesHome)
+    const shown = await screen.findByTestId("fare-bill")
+    for (const text of ["Trip fare", "₹118", "₹5.88", "−₹0.77", "Waiting charge", "Promo discount", "−₹40"]) expect(shown).toHaveTextContent(text)
+    expect(screen.getByTestId("fare-bill-total")).toHaveTextContent("₹103")
+    unmount()
+    fakeServer(bookingRoutes({ "GET /taxi/rides/R1": ride({ status: "cancelled", bill }) }))
+    renderAt("/order/rides?ride=R1", RidesHome)
+    expect(await screen.findByText("Cancelled")).toBeInTheDocument()
+    expect(screen.queryByTestId("fare-bill")).not.toBeInTheDocument()
   })
 
   it("cancels with a reason", async () => {

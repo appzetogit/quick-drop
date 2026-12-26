@@ -5,6 +5,7 @@ import { api, errorText } from "../lib/api"
 import { useLocationStore } from "../lib/stores"
 import { imageUrl } from "../lib/format"
 import { Badge, Button, Card, EmptyState, ErrorState, SectionTitle, Skeleton, VegMark, cx } from "../components/ui"
+import { SHELVES, ShelfPage, ShelfRow, ShelfTiles, useStoreCap } from "./DishShelves"
 
 const PAGE = 24
 /** Categories shown on a computer before "Show all"; a phone scrolls the row. */
@@ -119,6 +120,7 @@ const FILTERS = [
   { key: "rating", label: "Rating 4.0+" },
   { key: "fast", label: "Under 30 min" },
   { key: "open", label: "Open now" },
+  { key: "freeDelivery", label: "Free delivery" },
 ]
 
 export default function FoodHome() {
@@ -128,6 +130,12 @@ export default function FoodHome() {
   const q = params.get("q") || ""
   // A picked category: `q` is then only its name, for the heading.
   const cat = params.get("cat") || ""
+  const shelf = !q && Object.hasOwn(SHELVES, params.get("shelf") || "") ? params.get("shelf") : ""
+  const cap = useStoreCap()
+  const openShelf = (key) => {
+    setParams({ shelf: key })
+    window.scrollTo?.(0, 0)
+  }
   const [qInput, setQInput] = useState(q)
   const [filters, setFilters] = useState({})
   const [state, setState] = useState({ loading: true, error: "", list: [], total: 0, page: 1 })
@@ -179,7 +187,8 @@ export default function FoodHome() {
           (!filters.veg || r.pureVegRestaurant) &&
           (!filters.rating || Number(r.rating) >= 4) &&
           (!filters.fast || (Number(r.estimatedDeliveryTimeMinutes) || 99) <= 30) &&
-          (!filters.open || isOrderable(r)),
+          (!filters.open || isOrderable(r)) &&
+          (!filters.freeDelivery || r.freeDeliveryOffer?.isEnabled),
       ),
     [state.list, filters],
   )
@@ -195,9 +204,12 @@ export default function FoodHome() {
     )
   }
 
+  if (shelf) return <ShelfPage key={shelf} shelf={shelf} cap={cap} zoneId={zoneId} onBack={() => setParams({})} />
+
   return (
     <div className="space-y-10">
       {!q && <Banners />}
+      {!q && zoneId && <ShelfTiles cap={cap} onOpen={openShelf} />}
 
       <form
         role="search"
@@ -241,6 +253,13 @@ export default function FoodHome() {
             ))}
           </div>
         </section>
+      )}
+
+      {!q && zoneId && (
+        <>
+          <ShelfRow shelf="trending" cap={cap} zoneId={zoneId} onOpen={openShelf} />
+          <ShelfRow shelf="store99" cap={cap} zoneId={zoneId} onOpen={openShelf} />
+        </>
       )}
 
       <section>

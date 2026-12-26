@@ -26,9 +26,9 @@ const menu = {
   },
 }
 
-const renderPage = () =>
+const renderPage = (search = "") =>
   render(
-    <MemoryRouter initialEntries={["/order/food/r/R1"]}>
+    <MemoryRouter initialEntries={[`/order/food/r/R1${search}`]}>
       <Routes>
         <Route path="/order/food/r/:id" element={<RestaurantPage />} />
       </Routes>
@@ -44,6 +44,21 @@ const routes = (over = {}) => ({
 
 describe("restaurant page", () => {
   beforeEach(() => useCartStore.setState({ carts: {} }))
+
+  it("opens the dish it was reached from", async () => {
+    fakeServer(routes())
+    renderPage("?dish=k")
+    await userEvent.click(await screen.findByTestId("item-dialog-add"))
+    expect(useCartStore.getState().cart("food").lines[0]).toMatchObject({ itemId: "k", price: 168 })
+    expect(screen.queryByTestId("item-dialog-add")).not.toBeInTheDocument()
+  })
+
+  it("only points at a dish that can't be ordered now", async () => {
+    fakeServer(routes())
+    renderPage("?dish=o")
+    expect(await screen.findByDisplayValue("Lassi")).toBeInTheDocument()
+    expect(screen.queryByTestId("item-dialog-add")).not.toBeInTheDocument()
+  })
 
   it("adds a plain dish straight to the cart", async () => {
     fakeServer(routes())

@@ -10,6 +10,7 @@ import PlaceInput from "../components/PlaceInput"
 import RouteMap from "../components/RouteMap"
 import RideTracker from "./RideTracker"
 import PromoBox from "./PromoBox"
+import FareBill, { quoteLines } from "./FareBill"
 import { findTaxiZone, isScheduledLater, phaseOf, rideId, scheduleBounds, scheduleError, serviceLocationOf, toLngLat, vehiclesFor } from "./taxi"
 
 /** The taxi zone (and its service location) the pickup falls in. */
@@ -26,18 +27,24 @@ export function useTaxiZone(pickup) {
 
 /** Vehicles for a kind of trip, priced by the server for this pickup and drop. */
 export function useQuotes({ pickup, drop, kind, extra = {} }) {
-  const [types, setTypes] = useState([])
+  const [{ types, modules }, setCatalogue] = useState({ types: [], modules: null })
   const [state, setState] = useState({ loading: false, error: "", quotes: {} })
   const extraKey = JSON.stringify(extra)
 
   useEffect(() => {
     if (!pickup) return
-    api("/taxi/users/vehicle-types", { query: { lat: pickup.lat, lng: pickup.lng }, auth: false })
-      .then((d) => setTypes(d?.results || []))
-      .catch(() => setTypes([]))
+    let stale = false
+    Promise.all([
+      api("/taxi/users/vehicle-types", { query: { lat: pickup.lat, lng: pickup.lng }, auth: false }).then((d) => d?.results || []).catch(() => []),
+      // Which ride modules are switched on. Unknown: every vehicle stays.
+      api("/taxi/users/app-modules", { query: { per_page: 50 }, auth: false }).then((d) => d?.results || null).catch(() => null),
+    ]).then(([t, m]) => !stale && setCatalogue({ types: t, modules: m }))
+    return () => {
+      stale = true
+    }
   }, [pickup?.lat, pickup?.lng]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const vehicles = useMemo(() => vehiclesFor(types, kind, extra.goodsType || null), [types, kind, extraKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const vehicles = useMemo(() => vehiclesFor(types, kind, extra.goodsType || null, modules), [types, modules, kind, extraKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!pickup || !drop || !vehicles.length) {
@@ -260,6 +267,7 @@ export default function RidesHome() {
               <div>
                 <h2 className="mb-2 text-sm font-semibold">Choose a ride</h2>
                 <VehicleList vehicles={vehicles} quotes={quotes} loading={loading} error={quoteError} value={vehicleId} onChange={setVehicleId} />
+                {vehicles.length > 0 && !quoteError && !vehicleId && <p className="mt-2 text-xs text-slate-500">Choose a ride to see its bill details.</p>}
               </div>
               <div>
                 <h2 className="mb-2 text-sm font-semibold">Pay with</h2>
@@ -267,6 +275,7 @@ export default function RidesHome() {
                 {pay === "online" && <p className="mt-1 text-xs text-slate-500">You pay online, or from your wallet, when the trip ends.</p>}
               </div>
               {signedIn && fare > 0 && <PromoBox fare={fare} serviceLocationId={serviceLocationId} applied={promo} onApplied={setPromo} />}
+              {fare > 0 && <FareBill lines={quoteLines(quotes[vehicleId].fare, promo)} total={promo ? promo.total : fare} />}
             </>
           )}
 
