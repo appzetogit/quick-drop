@@ -7,6 +7,8 @@ import { imageUrl } from "../lib/format"
 import { Badge, Button, Card, EmptyState, ErrorState, SectionTitle, Skeleton, VegMark, cx } from "../components/ui"
 
 const PAGE = 24
+/** Categories shown on a computer before "Show all"; a phone scrolls the row. */
+const FIRST_CATEGORIES = 16
 
 export const restaurantImage = (r) =>
   imageUrl(r?.coverImages?.[0]) || imageUrl(r?.coverImage) || imageUrl(r?.recommendedImages?.[0]) || imageUrl(r?.menuImages?.[0]) || imageUrl(r?.profileImage)
@@ -124,25 +126,39 @@ export default function FoodHome() {
   const { lat, lng, zoneId, label } = useLocationStore()
   const [params, setParams] = useSearchParams()
   const q = params.get("q") || ""
+  // A picked category: `q` is then only its name, for the heading.
+  const cat = params.get("cat") || ""
   const [qInput, setQInput] = useState(q)
   const [filters, setFilters] = useState({})
   const [state, setState] = useState({ loading: true, error: "", list: [], total: 0, page: 1 })
   const [categories, setCategories] = useState([])
+  const [allCategories, setAllCategories] = useState(false)
 
   useEffect(() => setQInput(q), [q])
 
+  // The customer's own zone. Asked without one, the server answers with only the
+  // few categories that belong to no zone, whoever is asking.
   useEffect(() => {
-    api("/food/restaurant/categories/public", { auth: false })
-      .then((d) => setCategories((d?.categories || []).filter((c) => c.image && c.isActive !== false).slice(0, 16)))
-      .catch(() => {})
-  }, [])
+    if (!zoneId) {
+      setCategories([])
+      return undefined
+    }
+    let stale = false
+    api("/food/restaurant/categories/public", { query: { zoneId }, auth: false })
+      .then((d) => !stale && setCategories((d?.categories || []).filter((c) => c.image && c.isActive !== false)))
+      .catch(() => !stale && setCategories([]))
+    return () => {
+      stale = true
+    }
+  }, [zoneId])
 
   const load = async (page = 1) => {
     if (lat == null) return
     setState((s) => ({ ...s, loading: true, error: "" }))
     try {
       const d = q
-        ? await api("/food/search/unified", { query: { q, lat, lng, zoneId, page, limit: PAGE }, auth: false })
+        ? // By id for a category: few dishes are named "Beverages" or "Veg Main Course".
+          await api("/food/search/unified", { query: { ...(cat ? { categoryId: cat } : { q }), lat, lng, zoneId, page, limit: PAGE }, auth: false })
         : await api("/food/restaurant/restaurants", { query: { lat, lng, zoneId, page, limit: PAGE }, auth: false })
       const list = d?.restaurants || []
       setState((s) => ({ loading: false, error: "", list: page === 1 ? list : [...s.list, ...list], total: Number(d?.total) || list.length, page }))
@@ -154,7 +170,7 @@ export default function FoodHome() {
   useEffect(() => {
     load(1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lat, lng, zoneId, q])
+  }, [lat, lng, zoneId, q, cat])
 
   const shown = useMemo(
     () =>
@@ -200,14 +216,24 @@ export default function FoodHome() {
 
       {!q && categories.length > 0 && (
         <section>
-          <SectionTitle>What's on your mind?</SectionTitle>
-          <div className="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none]">
-            {categories.map((c) => (
+          <SectionTitle
+            action={
+              categories.length > FIRST_CATEGORIES ? (
+                <Button variant="ghost" size="sm" className="hidden md:inline-flex" aria-expanded={allCategories} onClick={() => setAllCategories((v) => !v)}>
+                  {allCategories ? "Show less" : `Show all ${categories.length}`}
+                </Button>
+              ) : null
+            }
+          >
+            What's on your mind?
+          </SectionTitle>
+          <div className="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none] md:flex-wrap md:overflow-visible">
+            {categories.map((c, i) => (
               <button
                 key={c._id}
                 type="button"
-                onClick={() => setParams({ q: c.name })}
-                className="flex w-24 shrink-0 flex-col items-center gap-2 text-center"
+                onClick={() => setParams({ q: c.name, cat: c._id })}
+                className={cx("flex w-24 shrink-0 flex-col items-center gap-2 text-center", i >= FIRST_CATEGORIES && !allCategories && "md:hidden")}
               >
                 <img src={c.image} alt="" loading="lazy" className="h-20 w-20 rounded-full object-cover shadow-sm ring-1 ring-slate-200 transition hover:scale-105 dark:ring-slate-700" />
                 <span className="line-clamp-2 text-xs font-semibold text-slate-700 dark:text-slate-200">{c.name}</span>
@@ -221,7 +247,7 @@ export default function FoodHome() {
         <SectionTitle
           action={q ? <Button variant="ghost" size="sm" onClick={() => setParams({})}>Clear search</Button> : null}
         >
-          {q ? `Results for “${q}”` : `Restaurants delivering to ${label || "you"}`}
+          {cat && q ? q : q ? `Results for “${q}”` : `Restaurants delivering to ${label || "you"}`}
         </SectionTitle>
 
         <div className="mb-5 flex flex-wrap items-center gap-2">

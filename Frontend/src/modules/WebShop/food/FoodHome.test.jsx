@@ -68,4 +68,31 @@ describe("food home", () => {
     expect(server.find("GET", "/food/search/unified")[0].query.q).toBe("paneer")
     expect(screen.getByText("Results for “paneer”")).toBeInTheDocument()
   })
+
+  it("shows every category of the customer's zone and opens one by its id", async () => {
+    const categories = Array.from({ length: 20 }, (_, i) => ({ _id: `c${i}`, name: `Cat ${i}`, image: "x.webp", isActive: true }))
+    const server = fakeServer({ ...base([]), "GET /food/restaurant/categories/public": { categories }, "GET /food/search/unified": { restaurants: [r("p")], total: 1 } })
+    renderHome()
+    expect(await screen.findByText("Cat 19")).toBeInTheDocument()
+    expect(server.find("GET", "/food/restaurant/categories/public")[0].query.zoneId).toBe("zone1")
+    expect(screen.getByText("Cat 19").closest("button")).toHaveClass("md:hidden")
+    await userEvent.click(screen.getByRole("button", { name: "Show all 20" }))
+    expect(screen.getByText("Cat 19").closest("button")).not.toHaveClass("md:hidden")
+
+    await userEvent.click(screen.getByText("Cat 19"))
+    expect(await screen.findByText("Place p")).toBeInTheDocument()
+    const { query } = server.find("GET", "/food/search/unified")[0]
+    expect(query).toMatchObject({ categoryId: "c19", zoneId: "zone1" })
+    expect(query.q).toBeUndefined()
+    expect(screen.getByRole("heading", { name: "Cat 19" })).toBeInTheDocument()
+  })
+
+  it("shows no categories where we do not deliver", async () => {
+    useLocationStore.setState({ zoneId: null })
+    const server = fakeServer({ ...base([]), "GET /food/restaurant/categories/public": { categories: [{ _id: "a", name: "Sweets", image: "x.webp" }] } })
+    renderHome()
+    await screen.findByText("We don't deliver here yet")
+    expect(screen.queryByText("What's on your mind?")).not.toBeInTheDocument()
+    expect(server.find("GET", "/food/restaurant/categories/public")).toHaveLength(0)
+  })
 })

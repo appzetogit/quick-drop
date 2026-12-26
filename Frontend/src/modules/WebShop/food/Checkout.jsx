@@ -81,6 +81,19 @@ export function deliverySlots(now = new Date()) {
   return slots
 }
 
+/** Coupons the customer can pick for this store. The server has already dropped the ones they have used. */
+export const couponsForStore = (offers, storeId) =>
+  (offers || []).filter(
+    (o) => o.couponCode && o.showInCart !== false && (o.restaurantScope !== "selected" || [o.restaurantId, ...(o.restaurantIds || [])].map(String).includes(String(storeId))),
+  )
+
+const couponTerms = (o) =>
+  [
+    o.discountType === "percentage" && Number(o.maxDiscount) > 0 && `Up to ${rupees(o.maxDiscount)}`,
+    Number(o.minOrderValue) > 0 && `On orders of ${rupees(o.minOrderValue)} or more`,
+    o.customerScope === "first-time" && "First order only",
+  ].filter(Boolean).join(" · ")
+
 const newKey = () => (crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
 
 function PayOption({ value, current, onSelect, icon: Icon, title, note, disabled }) {
@@ -113,6 +126,7 @@ export function CheckoutPage({ config }) {
   const [addOpen, setAddOpen] = useState(false)
   const [coupon, setCoupon] = useState("")
   const [couponCode, setCouponCode] = useState("")
+  const [offers, setOffers] = useState([])
   const [tip, setTip] = useState(0)
   const [note, setNote] = useState("")
   const [cutlery, setCutlery] = useState(false)
@@ -143,6 +157,19 @@ export function CheckoutPage({ config }) {
   }, [signedIn, config.walletPath, config.feePath])
 
   const items = useMemo(() => toOrderItems(cart.lines), [cart.lines])
+
+  // The server keeps to the store's zone and this customer. Without the list the code box still works.
+  const storeId = cart.store?.id
+  useEffect(() => {
+    if (!signedIn || !storeId) return undefined
+    let alive = true
+    api(`${config.api}/restaurant/offers`, { query: { restaurantId: storeId } })
+      .then((d) => alive && setOffers(couponsForStore(d?.allOffers, storeId)))
+      .catch(() => alive && setOffers([]))
+    return () => {
+      alive = false
+    }
+  }, [signedIn, storeId, config.api])
 
   // Server-side bill: fees, taxes, coupon and whether we deliver there at all.
   useEffect(() => {
@@ -199,6 +226,12 @@ export function CheckoutPage({ config }) {
         ? { ok: false, text: pricing.couponRejectedReason || "This coupon can't be used on this order." }
         : null
     : null
+
+  const appliedCode = pricing?.appliedCoupon?.code || ""
+  const pickCoupon = (code) => {
+    setCoupon(code)
+    setCouponCode(code)
+  }
 
   const done = (order) => {
     clearCart(config.cartKey)
@@ -361,6 +394,29 @@ export function CheckoutPage({ config }) {
               )}
             </form>
             {couponMessage && <p className={cx("mt-2 text-sm", couponMessage.ok ? "text-emerald-700" : "text-red-600")} role="status">{couponMessage.text}</p>}
+            {offers.length > 0 && (
+              <ul className="mt-3 max-h-72 space-y-2 overflow-y-auto" aria-label="Available coupons">
+                {offers.map((o) => {
+                  const short = pricing ? Number(o.minOrderValue || 0) - Number(pricing.subtotal || 0) : 0
+                  const applied = appliedCode === o.couponCode
+                  return (
+                    <li key={o.id} className={cx("flex items-center gap-3 rounded-2xl border border-dashed px-4 py-3", applied ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950" : "border-slate-300 dark:border-slate-600")}>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold">{o.title}</p>
+                        <p className="break-words text-xs font-semibold text-[var(--ws-accent-ink)]">{o.couponCode}</p>
+                        {couponTerms(o) && <p className="text-xs text-slate-500">{couponTerms(o)}</p>}
+                        {short > 0 && <p className="text-xs font-semibold text-amber-700">Add {rupees(Math.ceil(short))} more to use this</p>}
+                      </div>
+                      {applied ? (
+                        <span className="text-sm font-semibold text-emerald-700">Applied</span>
+                      ) : (
+                        <Button type="button" variant="outline" size="sm" disabled={short > 0} aria-label={`Apply ${o.couponCode}`} onClick={() => pickCoupon(o.couponCode)}>Apply</Button>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
           </div>
 
           {config.slots && (

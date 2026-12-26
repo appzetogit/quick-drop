@@ -135,6 +135,40 @@ describe("food checkout", () => {
     expect(server.find("POST", "/food/orders/calculate").at(-1).body.couponCode).toBe("SAVE50")
   })
 
+  it("lists this restaurant's coupons and applies one without typing", async () => {
+    signIn()
+    const offer = (id, over = {}) => ({ id, couponCode: id, title: "5% OFF", discountType: "percentage", maxDiscount: 250, minOrderValue: 199, restaurantScope: "all", showInCart: true, ...over })
+    const server = fakeServer(
+      baseRoutes({
+        "GET /food/restaurant/offers": {
+          allOffers: [
+            offer("UPTO RS 250/- OFF"),
+            offer("BIG", { minOrderValue: 1000 }),
+            offer("MINE", { restaurantScope: "selected", restaurantId: "R1" }),
+            offer("OTHER", { restaurantScope: "selected", restaurantId: "R2" }),
+            offer("HIDDEN", { showInCart: false }),
+          ],
+        },
+        "POST /food/orders/calculate": (body) =>
+          body.couponCode ? { pricing: pricing({ discount: 38, total: 795, appliedCoupon: { code: body.couponCode, discount: 38 } }) } : { pricing: pricing() },
+      }),
+    )
+    renderCheckout()
+    await screen.findByText("₹833")
+    const list = await screen.findByRole("list", { name: "Available coupons" })
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3)
+    expect(within(list).queryByText("OTHER")).not.toBeInTheDocument()
+    expect(within(list).queryByText("HIDDEN")).not.toBeInTheDocument()
+    expect(within(list).getByRole("button", { name: "Apply BIG" })).toBeDisabled()
+    expect(within(list).getByText("Add ₹232 more to use this")).toBeInTheDocument()
+    expect(server.find("GET", "/food/restaurant/offers")[0]).toMatchObject({ query: { restaurantId: "R1" }, headers: { Authorization: "Bearer test-token" } })
+
+    await userEvent.click(within(list).getByRole("button", { name: "Apply UPTO RS 250/- OFF" }))
+    await waitFor(() => expect(screen.getByTestId("bill-total")).toHaveTextContent("₹795"))
+    expect(server.find("POST", "/food/orders/calculate").at(-1).body.couponCode).toBe("UPTO RS 250/- OFF")
+    expect(within(list).getByText("Applied")).toBeInTheDocument()
+  })
+
   it("shows the server's message when placing fails, and lets the customer retry", async () => {
     signIn()
     fakeServer(baseRoutes({ "POST /food/orders": { status: 400, body: { success: false, message: "Restaurant is closed right now" } } }))
