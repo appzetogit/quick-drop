@@ -1341,13 +1341,27 @@ export async function listOrdersRestaurant(restaurantId, query) {
     // Not while the order is in its cancellation hold (core/orders/orderHold.js).
     $and: [RELEASED_TO_RESTAURANT],
   };
+  // Order history filters (restaurant app): completed only, and a from-to date
+  // range on the order date, read as India days (YYYY-MM-DD).
+  const histStatus = String(query?.status || "").trim().toLowerCase();
+  if (histStatus === "completed" || histStatus === "delivered") {
+    filter.orderStatus = "delivered";
+  }
+  const dayRe = /^\d{4}-\d{2}-\d{2}$/;
+  const histFrom = dayRe.test(String(query?.startDate || "")) ? new Date(`${query.startDate}T00:00:00.000+05:30`) : null;
+  const histTo = dayRe.test(String(query?.endDate || "")) ? new Date(`${query.endDate}T23:59:59.999+05:30`) : null;
+  if (histFrom || histTo) {
+    filter.createdAt = {};
+    if (histFrom) filter.createdAt.$gte = histFrom;
+    if (histTo) filter.createdAt.$lte = histTo;
+  }
 
   const [latest, total] = await Promise.all([
     FoodOrder.findOne(filter).sort({ updatedAt: -1 }).select("updatedAt").lean(),
     FoodOrder.countDocuments(filter),
   ]);
   const stamp = latest?.updatedAt ? new Date(latest.updatedAt).getTime() : 0;
-  const cacheKey = `${restaurantId}|${page}|${limit}`;
+  const cacheKey = `${restaurantId}|${page}|${limit}|${filter.orderStatus || ""}|${histFrom?.getTime() || ""}|${histTo?.getTime() || ""}`;
   const cached = restaurantOrdersCache.get(cacheKey);
   if (
     cached

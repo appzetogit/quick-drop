@@ -144,7 +144,7 @@ export default function AdminForgotPassword() {
       {...STEPS[step]}
       tone="blue"
       art="parcel"
-      heading="Run Quick Drop."
+      heading="Run QuickDrops India."
       line="Orders, partners, money and settings."
       back={{ to: "/admin/login", label: "Back to sign in" }}
     >

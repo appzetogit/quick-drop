@@ -493,7 +493,7 @@ export default function OTP() {
 
           <footer className="mt-auto pt-10 text-center">
             <p className="text-[9px] text-zinc-300 dark:text-zinc-700 font-black uppercase tracking-[0.4em]">
-              Quick Drop Secure Network
+              QuickDrops India Secure Network
             </p>
           </footer>
         </div>

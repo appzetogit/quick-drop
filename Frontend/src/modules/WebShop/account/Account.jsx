@@ -8,7 +8,7 @@ export default function Account() {
   const { signedIn, user } = useSession()
   const signIn = useSignIn()
   if (!signedIn) {
-    return <EmptyState icon={User} title="Sign in to Quick Drop" text="Track orders, save addresses and pay faster." action={<Button onClick={signIn}>Sign in</Button>} />
+    return <EmptyState icon={User} title="Sign in to QuickDrops India" text="Track orders, save addresses and pay faster." action={<Button onClick={signIn}>Sign in</Button>} />
   }
   const rows = [
     { to: "/order/orders", label: "My orders", icon: Receipt },
@@ -23,7 +23,7 @@ export default function Account() {
           {(user?.name || "U").trim()[0]?.toUpperCase()}
         </span>
         <div>
-          <p className="text-lg font-semibold">{user?.name || "Quick Drop customer"}</p>
+          <p className="text-lg font-semibold">{user?.name || "QuickDrops India customer"}</p>
           {user?.phone && <p className="text-sm text-slate-500">{user.phone}</p>}
         </div>
       </Card>

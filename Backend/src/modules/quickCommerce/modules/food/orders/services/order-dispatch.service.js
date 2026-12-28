@@ -123,6 +123,14 @@ const DRIVER_ACCEPT_WINDOW_MS = 45000;
 /** FCM data values must be strings; null/undefined become '' rather than "null". */
 const s = (v) => (v === undefined || v === null ? '' : String(v));
 
+/**
+ * What the customer wrote, as one short string for a push. FCM caps a message
+ * at 4 KB and refuses a longer one outright, so an essay must not cost the
+ * alert itself; the full text is on the order.
+ */
+const instructionText = (value) =>
+  (Array.isArray(value) ? value.filter(Boolean).join(', ') : String(value ?? '')).trim().slice(0, 300);
+
 // Exported so the payload can be inspected against a real order without
 // dispatching one; nothing outside this module calls it in production.
 export function buildIncomingOrderPushData(order, payload, acceptanceDeadlineAt) {
@@ -198,6 +206,10 @@ export function buildIncomingOrderPushData(order, payload, acceptanceDeadlineAt)
     dropLat: s(payload?.customerLocation?.latitude ?? ''),
     dropLng: s(payload?.customerLocation?.longitude ?? ''),
     customerName: s(payload?.customerName || order?.customerName || ''),
+    // The customer's own words, so the rider reads them before accepting.
+    note: instructionText(payload?.note),
+    cookingNote: instructionText(payload?.cookingNote),
+    deliveryInstructions: instructionText(payload?.deliveryInstructions),
     customerPhone: s(payload?.customerPhone || order?.customerPhone || ''),
     itemsCount: s(Array.isArray(order?.items) ? order.items.length : ''),
     // paymentMethod alone cannot distinguish a prepaid order that is paid from

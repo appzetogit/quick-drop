@@ -51,7 +51,7 @@ export default function PrescriptionPanel({ order, onChanged }) {
         amount: pay.amount,
         currency: pay.currency || "INR",
         order_id: pay.orderId,
-        name: "Quick Drop",
+        name: "QuickDrops India",
         description: "Medicine order",
         prefill: { name: user.name || "", contact: String(user.phone || "").replace(/\D/g, "").slice(-10) },
         handler: async (resp) => {

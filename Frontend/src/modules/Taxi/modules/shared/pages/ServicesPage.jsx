@@ -6,7 +6,7 @@ const ServicesPage = () => {
   const navigate = useNavigate();
 
   React.useEffect(() => {
-    document.title = "Our Services | Quick Drop";
+    document.title = "Our Services | QuickDrops India";
   }, []);
 
   const services = [

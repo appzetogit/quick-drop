@@ -293,7 +293,7 @@ export function CheckoutPage({ config }) {
         amount: rzp.amount,
         currency: rzp.currency || "INR",
         order_id: rzp.orderId,
-        name: "Quick Drop",
+        name: "QuickDrops India",
         description: `${cart.store.name} order`,
         prefill: { name: user.name || "", email: user.email || "", contact: String(phone).replace(/\D/g, "").slice(-10) },
         notes: { orderId: order?._id || "" },
@@ -457,7 +457,7 @@ export function CheckoutPage({ config }) {
         <Card className="space-y-3 p-5 sm:p-6">
           <h2 className="text-lg font-semibold">Payment</h2>
           <PayOption value="razorpay" current={pay} onSelect={setPay} icon={CreditCard} title="Pay online" note="UPI, cards, net banking (Razorpay)" />
-          <PayOption value="wallet" current={pay} onSelect={setPay} icon={Wallet} title="Quick Drop wallet" note={wallet == null ? "Balance unavailable" : walletShort ? `Balance ${rupees(wallet)} — not enough for this order` : `Balance ${rupees(wallet)}`} disabled={wallet == null || walletShort} />
+          <PayOption value="wallet" current={pay} onSelect={setPay} icon={Wallet} title="QuickDrops India wallet" note={wallet == null ? "Balance unavailable" : walletShort ? `Balance ${rupees(wallet)} — not enough for this order` : `Balance ${rupees(wallet)}`} disabled={wallet == null || walletShort} />
           <PayOption value="cash" current={pay} onSelect={setPay} icon={Banknote} title="Cash on delivery" note={codBlocked ? `Not available for orders of ${rupees(codLimit)} or more` : "Pay the rider in cash or UPI"} disabled={codBlocked} />
         </Card>
       </div>

@@ -1,5 +1,5 @@
 export const APP_CONFIG = {
-  NAME: 'Quick Drop',
+  NAME: 'QuickDrops India',
   VERSION: '1.0.0',
 };
 

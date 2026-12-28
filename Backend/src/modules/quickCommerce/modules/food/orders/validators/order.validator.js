@@ -122,6 +122,12 @@ export function validateCreateOrderDto(body) {
         deliveryFleet: z.string().optional(),
         note: z.string().optional(),
         deliveryInstructions: z.string().optional(),
+        // "Order for someone else": the app sends these flat fields. Undeclared,
+        // zod stripped them, so the order kept the account holder as the contact
+        // and the rider never got the recipient's number.
+        isForSomeoneElse: z.boolean().optional(),
+        recipientName: z.string().optional(),
+        recipientPhone: z.string().optional(),
         deliveryMode: z.enum(['basic', 'quick']).optional(),
         sendCutlery: z.boolean().optional(),
         // 'cash' is true COD, collected as notes at the door.

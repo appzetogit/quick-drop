@@ -842,7 +842,7 @@ export default function HubFinance() {
               )
             })()}
 
-            {/* Restaurants are paid by Quick Drop (admin settlement), and can
+            {/* Restaurants are paid by QuickDrops India (admin settlement), and can
                 also ask for a withdrawal. The server sends payoutSummary; quick-commerce
                 stores do not send it and keep the withdraw flow below. */}
             {financeData?.payoutSummary && (() => {
@@ -855,7 +855,7 @@ export default function HubFinance() {
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       {[
                         ["Total payable", ps.totalPayable, "text-gray-900", "All your earnings from delivered orders"],
-                        ["Paid", ps.paid, "text-emerald-700", "Paid to you by Quick Drop"],
+                        ["Paid", ps.paid, "text-emerald-700", "Paid to you by QuickDrops India"],
                         ["Outstanding", ps.outstanding, ps.outstanding > 0 ? "text-amber-700" : "text-gray-900", "Due to you; paid at each settlement"],
                       ].map(([label, value, cls, hint]) => (
                         <div key={label} className="bg-white rounded-lg p-4">
@@ -866,7 +866,7 @@ export default function HubFinance() {
                       ))}
                     </div>
                     <p className="mt-2 text-xs text-gray-500">
-                      This cycle so far: {formatCurrency(financeData?.currentCycle?.totalEarnings || 0)} from {financeData?.currentCycle?.totalOrders || 0} {financeData?.currentCycle?.totalOrders === 1 ? "order" : "orders"}. Quick Drop pays you at each settlement{ps.withdrawalsEnabled ? "; you can also request a withdrawal below" : ""}.
+                      This cycle so far: {formatCurrency(financeData?.currentCycle?.totalEarnings || 0)} from {financeData?.currentCycle?.totalOrders || 0} {financeData?.currentCycle?.totalOrders === 1 ? "order" : "orders"}. QuickDrops India pays you at each settlement{ps.withdrawalsEnabled ? "; you can also request a withdrawal below" : ""}.
                     </p>
                   </div>
                   {ps.withdrawalsEnabled && (() => {

@@ -19,7 +19,7 @@ const OPTIONS = [
 export default function ChoosePartner() {
   return (
     <div className="qd qd-choose">
-      <h1>Sell on Quick Drop</h1>
+      <h1>Sell on QuickDrops India</h1>
       <p>Choose your business to sign in or register. We check every application before it goes live.</p>
       <ul className="qd-panels">
         {OPTIONS.map(({ type, look, to, points }) => (

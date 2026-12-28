@@ -87,7 +87,7 @@ export default function UnifiedOTPFastLogin() {
   }
 
   useEffect(() => {
-    document.title = "Sign in | Quick Drop"
+    document.title = "Sign in | QuickDrops India"
   }, [])
 
   const normalizedPhone = () => {

@@ -19,7 +19,7 @@ export default function HelpSupportPage() {
   const [active, setActive] = useState(0)
 
   useEffect(() => {
-    document.title = "Help and support | Quick Drop"
+    document.title = "Help and support | QuickDrops India"
     let alive = true
     api.get(API_ENDPOINTS.ADMIN.HELP_SUPPORT_PUBLIC || "/food/pages/help_support")
       .then((res) => alive && setSaved(res.data?.data || null))

@@ -180,9 +180,9 @@ export default function Shell() {
     <div className="ws min-h-screen bg-[#F7F8FA] font-[Poppins,ui-sans-serif,system-ui] text-slate-900 dark:bg-[#0B0F14] dark:text-slate-100" style={moduleVars(mod)}>
       <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/90">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 lg:px-6">
-          <Link to="/order/food" className="flex shrink-0 items-center gap-2" aria-label="Quick Drop home">
+          <Link to="/order/food" className="flex shrink-0 items-center gap-2" aria-label="QuickDrops India home">
             <img src={logo} alt="" className="h-9 w-9 rounded-xl object-contain" />
-            <span className="hidden text-lg font-bold tracking-tight sm:block">Quick Drop</span>
+            <span className="hidden text-lg font-bold tracking-tight sm:block">QuickDrops India</span>
           </Link>
           <div className="hidden min-w-0 max-w-[16rem] md:block">
             <LocationButton onOpen={() => setLocOpen(true)} />
@@ -223,7 +223,7 @@ export default function Shell() {
 
       <footer className="hidden border-t border-slate-200 bg-white md:block dark:border-slate-800 dark:bg-slate-950">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-8 text-sm text-slate-500">
-          <span>© {new Date().getFullYear()} Quick Drop</span>
+          <span>© {new Date().getFullYear()} QuickDrops India</span>
           <nav className="flex gap-6">
             <Link to="/support" className="hover:text-slate-800 dark:hover:text-white">Help & support</Link>
             <Link to="/terms" className="hover:text-slate-800 dark:hover:text-white">Terms</Link>

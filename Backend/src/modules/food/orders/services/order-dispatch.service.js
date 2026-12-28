@@ -359,6 +359,14 @@ export async function updateDispatchSettings(dispatchMode, adminId) {
  * accept. Returns null on failure, which is the old behaviour.
  */
 /**
+ * What the customer wrote, as one short string for a push. FCM caps a message
+ * at 4 KB and refuses a longer one outright, so an essay must not cost the
+ * alert itself; the full text is on the order.
+ */
+const instructionText = (value) =>
+  (Array.isArray(value) ? value.filter(Boolean).join(', ') : String(value ?? '')).trim().slice(0, 300);
+
+/**
  * What the full-screen alert needs, in the push itself.
  *
  * A backgrounded rider has no socket, and the alert is built straight
@@ -390,6 +398,9 @@ const offerPushData = (order, payload = {}) => {
     // prepaid order offered by push read as cash on delivery.
     paymentMethod: str(payload.paymentMethod || order?.payment?.method),
     paymentStatus: str(payload.paymentStatus || order?.payment?.status),
+    // The customer's own words, so the rider reads them before accepting.
+    note: instructionText(payload.note ?? order?.note),
+    deliveryInstructions: instructionText(payload.deliveryInstructions ?? order?.deliveryInstructions),
   };
 };
 

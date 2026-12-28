@@ -7,9 +7,9 @@
  * delivery times, cities or guarantees nobody can back up.
  */
 export const DEFAULT_HOME = {
-  brand: { name: "Quick Drop", logo_url: "" },
+  brand: { name: "QuickDrops India", logo_url: "" },
   seo: {
-    title: "Quick Drop: food, groceries, medicines, rides and parcels",
+    title: "QuickDrops India: food, groceries, medicines, rides and parcels",
     description: "Order food, daily needs and medicines, book a ride or send a parcel. One app, one login. Order on the website or get the Android app.",
   },
   sections: [
@@ -90,7 +90,7 @@ export const DEFAULT_HOME = {
   },
   video: { title: "Everything in one place", text: "Food, medicines, groceries and more, on the phone you already have." },
   earn: {
-    title: "Earn with Quick Drop",
+    title: "Earn with QuickDrops India",
     text: "Bring your shop online, or deliver in your own area.",
     items: [
       { title: "Sell with us", text: "For restaurants, stores and pharmacies. Apply online and start once you're approved.", button_label: "Become a partner", button_href: "/partner" },

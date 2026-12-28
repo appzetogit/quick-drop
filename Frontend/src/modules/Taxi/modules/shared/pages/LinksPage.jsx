@@ -18,7 +18,7 @@ const LinksPage = () => {
     {
       id: 'driver',
       title: 'Quick Drop Driver',
-      subtitle: 'Drive and earn with Quick Drop.',
+      subtitle: 'Drive and earn with QuickDrops India.',
       description: 'Join our fleet of professional drivers. Flexible hours, great earnings, and a supportive community.',
       url: 'https://play.google.com/store/apps/details?id=com.Quick Drop.driver',
       type: 'Partner App',
@@ -27,7 +27,7 @@ const LinksPage = () => {
     }
   ];
   React.useEffect(() => {
-    document.title = "Download Apps | Quick Drop";
+    document.title = "Download Apps | QuickDrops India";
   }, []);
 
   return (
@@ -35,20 +35,20 @@ const LinksPage = () => {
       <nav className="links-nav">
         <div className="nav-container">
           <a href="/" className="nav-logo">
-            <span className="logo-Quick Drop">Quick Drop</span>
+            <span className="logo-Quick Drop">QuickDrops India</span>
           </a>
           <a href="/" className="back-home">Back to Home</a>
         </div>
       </nav>
 
       <div className="links-banner">
-        <img src={bannerImg} alt="Quick Drop Banner" className="banner-image" />
+        <img src={bannerImg} alt="QuickDrops India Banner" className="banner-image" />
         <div className="banner-gradient"></div>
       </div>
 
       <div className="links-content-wrapper">
         <header className="links-header">
-          <h1 className="links-title">Download <span className="highlight">Quick Drop</span></h1>
+          <h1 className="links-title">Download <span className="highlight">QuickDrops India</span></h1>
           <p className="links-tagline">Choose the app that's right for you and start your journey today.</p>
         </header>
 
@@ -90,7 +90,7 @@ const LinksPage = () => {
         </div>
 
         <footer className="links-footer">
-          <p>© 2026 Quick Drop. All rights reserved.</p>
+          <p>© 2026 QuickDrops India. All rights reserved.</p>
           <div className="footer-links">
             <a href="https://Quick Drop.com" target="_blank" rel="noopener noreferrer">Visit Website</a>
             <span className="dot"></span>

@@ -106,7 +106,7 @@ export default function BookingDetail() {
         amount: Math.round(Number(d.amount) * 100),
         currency: d.currency || "INR",
         order_id: d.orderId,
-        name: "Quick Drop",
+        name: "QuickDrops India",
         description: "Service booking",
         prefill: { name: user.name || "", contact: String(user.phone || "").replace(/\D/g, "").slice(-10) },
         handler: async (r) => {

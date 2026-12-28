@@ -18,7 +18,7 @@ const BRAND = {
 }
 
 /**
- * /partner -- one door for everyone who sells on Quick Drop.
+ * /partner -- one door for everyone who sells on QuickDrops India.
  *
  *   /partner                 choose Restaurant, Store or Medical store
  *   /partner/login/:type     sign in: email + password, or phone and OTP

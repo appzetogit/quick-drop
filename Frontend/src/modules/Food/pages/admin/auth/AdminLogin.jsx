@@ -83,7 +83,7 @@ export default function AdminLogin() {
     <AuthFrame
       tone="blue"
       art="parcel"
-      heading="Run Quick Drop."
+      heading="Run QuickDrops India."
       line="Orders, partners, money and settings."
       title="Admin sign in"
     >

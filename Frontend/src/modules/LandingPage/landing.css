@@ -79,7 +79,7 @@
 .qd-nav { display: flex; gap: 26px; font-weight: 600; font-size: 17px; }
 .qd-nav a { display: flex; align-items: center; min-height: 44px; }
 .qd-nav a:hover { color: var(--orange-deep); }
-.qd-menu-btn { display: none; width: 44px; height: 44px; place-items: center; background: none; border: 0; color: var(--ink); margin-right: -10px; cursor: pointer; }
+.qd-menu-btn { display: none; flex: none; width: 44px; height: 44px; place-items: center; background: none; border: 0; color: var(--ink); margin-right: -10px; cursor: pointer; }
 .qd-menu { position: absolute; inset: 100% 0 auto; background: #fff; padding: 8px 20px 20px; border-bottom: 1px solid var(--line); display: grid; }
 .qd-menu a { padding: 14px 0; font: 700 1.35rem/1.2 var(--display); border-bottom: 1px solid var(--line); }
 .qd-menu a:last-child { border: 0; }
@@ -289,8 +289,8 @@
   .qd { font-size: 17px; }
   .qd-wrap { width: calc(100% - 32px); }
   .qd-header-row { min-height: 62px; }
-  .qd-lockup { font-size: 1.2rem; gap: 8px; }
-  .qd-lockup .qd-mark { width: 58px; }
+  .qd-lockup { font-size: min(1.2rem, calc(6vw - 6px)); gap: 6px; }
+  .qd-lockup .qd-mark { width: min(58px, 11.25vw); flex: none; }
   .qd-btn-sm { padding-inline: 15px; font-size: 15px; }
   .qd-hero-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; padding-block: 18px 22px; text-align: center; }
   .qd-hero-art { order: -1; }
@@ -336,6 +336,12 @@
   .qd-landing-run svg { width: 124px; }
   .qd-landing > svg { width: 52px; right: 16px; }
   .qd-footer-grid { grid-template-columns: repeat(2, 1fr); gap: 30px 20px; }
+}
+
+/* The narrowest phones: name, order button and menu still fit on one line. */
+@media (max-width: 379px) {
+  .qd-header-row { gap: 6px; }
+  .qd-header .qd-btn-sm { padding-inline: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,7 +1,7 @@
 import { useId } from "react"
 
 /*
- * The Quick Drop logo, redrawn as separate parts from the real artwork so the
+ * The QuickDrops India logo, redrawn as separate parts from the real artwork so the
  * parcel and the pin can move. Coordinates are the original image's; at rest
  * every part sits exactly where the logo has it.
  */
@@ -121,7 +121,7 @@ export function Lockup({ name, logoUrl }) {
 /** Shown while the page loads. index.html paints the same thing before React starts. */
 export function BrandLoader() {
   return (
-    <div className="qd-splash" role="status" aria-label="Loading Quick Drop">
+    <div className="qd-splash" role="status" aria-label="Loading QuickDrops India">
       <LogoMark />
     </div>
   )

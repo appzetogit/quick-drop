@@ -204,10 +204,11 @@ export const SettingsProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    let appName = settings.general?.app_name || 'Quick Drop';
+    let appName = settings.general?.app_name || 'QuickDrops India';
     const lowerAppName = appName.toLowerCase();
-    if (lowerAppName.includes('eqosy') || lowerAppName.includes('appzeto') || lowerAppName.includes('rideon') || lowerAppName.includes('rydon') || lowerAppName.includes('k9')) {
-      appName = 'Quick Drop';
+    // 'Quick Drops' stays saved because the OTP SMS template is filled from it.
+    if (lowerAppName.includes('eqosy') || lowerAppName.includes('appzeto') || lowerAppName.includes('rideon') || lowerAppName.includes('rydon') || lowerAppName.includes('k9') || lowerAppName === 'quick drops') {
+      appName = 'QuickDrops India';
     }
     // The home page sets its own title (Master > Website Home Page).
     if (window.location.pathname !== "/") document.title = appName;

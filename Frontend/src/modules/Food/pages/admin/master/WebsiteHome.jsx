@@ -368,7 +368,7 @@ export default function WebsiteHome() {
             <Text label="Text under it" max={220} lines={3} value={c.hero.text} onChange={set("hero.text")} />
             <Text label="Main button" max={24} value={c.hero.button_label} onChange={set("hero.button_label")} />
             <Text label="Main button link" max={500} value={c.hero.button_href} hint="/order opens the shop." onChange={set("hero.button_href")} />
-            <Picture label="Main picture" hint="Leave empty for the moving Quick Drop logo." value={c.hero.image_url} onChange={set("hero.image_url")} />
+            <Picture label="Main picture" hint="Leave empty for the moving QuickDrops India logo." value={c.hero.image_url} onChange={set("hero.image_url")} />
           </Panel>
 
           <p className="pt-2 text-xs font-medium text-neutral-500">Sections, in the order they appear</p>
@@ -389,7 +389,7 @@ export default function WebsiteHome() {
 
           <Panel title="Name, logo and Google result" {...panel("brand")}>
             <Text label="Name beside the logo" max={30} value={c.brand.name} onChange={set("brand.name")} />
-            <Picture label="Logo" hint="Leave empty for the Quick Drop logo. Your own replaces the logo and the name." value={c.brand.logo_url} onChange={set("brand.logo_url")} />
+            <Picture label="Logo" hint="Leave empty for the QuickDrops India logo. Your own replaces the logo and the name." value={c.brand.logo_url} onChange={set("brand.logo_url")} />
             <Text label="Browser tab and Google title" max={70} value={c.seo.title} onChange={set("seo.title")} />
             <Text label="Google description" max={170} lines={3} value={c.seo.description} onChange={set("seo.description")} />
             <Text label="Line at the very bottom" max={140} value={c.footer.line} onChange={set("footer.line")} />

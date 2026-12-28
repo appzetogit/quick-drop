@@ -105,7 +105,7 @@ export default function RideTracker({ id, parcel = false, onDone }) {
         amount: d.amount,
         currency: d.currency || "INR",
         order_id: d.orderId,
-        name: "Quick Drop",
+        name: "QuickDrops India",
         description: parcel ? "Parcel delivery" : "Ride fare",
         prefill: { name: user.name || "", contact: String(user.phone || "").replace(/\D/g, "").slice(-10) },
         handler: async (resp) => {

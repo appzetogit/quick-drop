@@ -534,6 +534,14 @@ export function canExposeOrderToRestaurant(orderLike) {
   return ["paid", "authorized", "captured", "settled"].includes(status);
 }
 
+/**
+ * What the customer wrote, as one short string for a push. FCM caps a message
+ * at 4 KB and refuses a longer one outright, so an essay must not cost the
+ * alert itself; the full text is on the order.
+ */
+const instructionText = (value) =>
+  (Array.isArray(value) ? value.filter(Boolean).join(', ') : String(value ?? '')).trim().slice(0, 300);
+
 export async function notifyRestaurantNewOrder(orderDoc, { released = false } = {}) {
   try {
     if (!orderDoc || !canExposeOrderToRestaurant(orderDoc)) return;
@@ -603,6 +611,10 @@ export async function notifyRestaurantNewOrder(orderDoc, { released = false } = 
     if (total > 0) bodyText += `\nTotal: ₹${total}`;
     if (orderDoc.customerName) bodyText += `\nCustomer: ${orderDoc.customerName}`;
     if (addressStr) bodyText += `\nAddress: ${addressStr}`;
+    const noteText = instructionText(orderDoc.note);
+    const deliveryText = instructionText(orderDoc.deliveryInstructions);
+    if (noteText) bodyText += `\nCustomer request: ${noteText}`;
+    if (deliveryText) bodyText += `\nDelivery instructions: ${deliveryText}`;
 
     // Two messages, not one — see notifyOwnersActionableAlert.
     //
@@ -644,6 +656,8 @@ export async function notifyRestaurantNewOrder(orderDoc, { released = false } = 
           itemCount: str(itemCount),
           itemsList: str(itemsList),
           address: str(addressStr),
+          note: noteText,
+          deliveryInstructions: deliveryText,
           total: str(total),
           paymentMethod: str(orderDoc.payment?.method),
           acceptanceDeadlineAt: str(orderDoc.acceptanceDeadlineAt?.toISOString?.() || ""),

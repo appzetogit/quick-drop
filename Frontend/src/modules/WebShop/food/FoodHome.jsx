@@ -92,7 +92,7 @@ function Banners() {
   if (!banners.length) {
     return (
       <div className="rounded-[28px] bg-gradient-to-r from-[var(--ws-hero-from)] to-[var(--ws-hero-to)] px-6 py-10 text-white sm:px-10 sm:py-14">
-        <p className="text-sm font-semibold uppercase tracking-widest text-white/70">Quick Drop Food</p>
+        <p className="text-sm font-semibold uppercase tracking-widest text-white/70">QuickDrops India Food</p>
         <h1 className="mt-2 max-w-xl text-3xl font-bold leading-tight sm:text-4xl">Your favourite restaurants, delivered hot.</h1>
       </div>
     )

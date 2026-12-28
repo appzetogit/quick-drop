@@ -22,6 +22,14 @@ const couponWasApplied = (order) =>
 // Delivery fee a coupon (or a free-delivery offer) waived.
 const deliveryWaivedOf = (order) =>
   Number(couponOf(order)?.deliveryFeeWaived) || Number(order?.pricing?.deliveryFeeBreakdown?.waivedDeliveryFee) || 0
+
+// What the customer wrote or picked at checkout. Food saves the delivery picks
+// as a list, quick commerce as one text.
+const deliveryInstructionsOf = (order) =>
+  (Array.isArray(order?.deliveryInstructions) ? order.deliveryInstructions : [order?.deliveryInstructions])
+    .map((v) => String(v || "").trim())
+    .filter(Boolean)
+    .join(", ")
 const debugLog = (...args) => {}
 const debugWarn = (...args) => {}
 const debugError = (...args) => {}
@@ -386,6 +394,9 @@ export default function ViewOrderDialog({ isOpen, onOpenChange, order, vertical,
                           </span>
                         )}
                       </div>
+                      {item.notes && (
+                        <p className="text-xs text-amber-800 mt-1 ml-8 break-words">Note: {item.notes}</p>
+                      )}
                       {item.description && (
                         <p className="text-xs text-slate-500 mt-1 ml-8">{item.description}</p>
                       )}
@@ -396,6 +407,24 @@ export default function ViewOrderDialog({ isOpen, onOpenChange, order, vertical,
                     </p>
                   </div>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {/* Customer Instructions */}
+          {(String(order.note || "").trim() || deliveryInstructionsOf(order)) && (
+            <div className="border-t border-slate-200 pt-4">
+              <h3 className="text-sm font-semibold text-slate-700 mb-4 flex items-center gap-2">
+                <FileText className="w-4 h-4" />
+                Customer Instructions
+              </h3>
+              <div className="space-y-2 p-4 bg-amber-50 border border-amber-200 rounded-lg text-sm text-slate-900 break-words">
+                {String(order.note || "").trim() && (
+                  <p><span className="font-medium">Request:</span> {order.note}</p>
+                )}
+                {deliveryInstructionsOf(order) && (
+                  <p><span className="font-medium">Delivery:</span> {deliveryInstructionsOf(order)}</p>
+                )}
               </div>
             </div>
           )}
