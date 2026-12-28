@@ -389,10 +389,16 @@ export async function updateAdmin(admin, id, body = {}) {
   if (roleOf(doc) === ROLE.OWNER && !caller.isOwner) throw new ApiError(403, 'Only an owner can change an owner');
 
   const data = await validatePayload(admin, caller, body, { creating: false });
+  // Owner's rule (26 Dec 2026): an admin may not change another admin's password, email or role.
+  if (data.password) throw new ApiError(403, 'You cannot change another admin\'s password.');
+  if (data.email !== undefined && data.email !== doc.email) throw new ApiError(403, 'You cannot change another admin\'s email.');
+  if (data.role !== roleOf(doc)) throw new ApiError(403, 'You cannot change another admin\'s role.');
   if (data.email && data.email !== doc.email && (await FoodAdmin.exists({ email: data.email, _id: { $ne: doc._id } }))) {
     throw new ApiError(409, 'An admin with this email already exists');
   }
   applyTo(doc, data, admin);
+  // Owner's rule (26 Dec 2026): nobody may deactivate an admin. Switching one back on is allowed.
+  if (body.isActive === false && doc.isActive !== false) throw new ApiError(403, 'Admin accounts cannot be deactivated.');
   if (body.isActive !== undefined) doc.isActive = body.isActive !== false;
   await doc.save();
   await syncTaxiStatus(doc._id, doc.isActive !== false);
@@ -407,6 +413,8 @@ export async function setAdminStatus(admin, id, isActive) {
   const doc = await FoodAdmin.findById(id);
   if (!doc) throw new ApiError(404, 'Admin account not found');
   if (roleOf(doc) === ROLE.OWNER && !caller.isOwner) throw new ApiError(403, 'Only an owner can change an owner');
+  // Owner's rule (26 Dec 2026): nobody may deactivate an admin. Switching one back on is allowed.
+  if (isActive === false && doc.isActive !== false) throw new ApiError(403, 'Admin accounts cannot be deactivated.');
   doc.isActive = isActive !== false;
   await doc.save();
   await syncTaxiStatus(doc._id, doc.isActive);
@@ -415,6 +423,8 @@ export async function setAdminStatus(admin, id, isActive) {
 }
 
 export async function deleteAdmin(admin, id) {
+  // Owner's rule (26 Dec 2026): nobody may delete an admin account, owners included.
+  throw new ApiError(403, 'Admin accounts cannot be deleted.');
   const caller = describeCaller(admin);
   assertCanManage(caller);
   if (!caller.canDelete) throw new ApiError(403, 'You do not have delete access. Ask an owner to turn it on for your account');

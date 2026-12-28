@@ -6577,7 +6577,13 @@ export async function updateSubAdminProfile(id, payload = {}, actorId) {
     const update = { updatedBy: actorId || null };
     if (payload.name !== undefined) update.name = String(payload.name || '').trim();
     if (payload.phone !== undefined) update.phone = String(payload.phone || '').trim();
-    if (payload.email !== undefined) update.email = toEmail(payload.email);
+    if (payload.email !== undefined) {
+        // Owner's rule (26 Dec 2026): an admin may not change another admin's password, email or role.
+        const current = await FoodAdmin.findOne({ _id: id, adminType: 'sub_admin' }).select('email').lean();
+        if (current && toEmail(payload.email) !== current.email) {
+            throw Object.assign(new ValidationError('You cannot change another admin\'s email.'), { statusCode: 403 });
+        }
+    }
 
     const updated = await FoodAdmin.findOneAndUpdate(
         { _id: id, adminType: 'sub_admin', isDeleted: false },
@@ -6606,6 +6612,8 @@ export async function updateSubAdminPermissions(id, rawPermissions = {}, actorId
 }
 
 export async function updateSubAdminStatus(id, isActive, actorId) {
+    // Owner's rule (26 Dec 2026): nobody may deactivate an admin. Switching one back on is allowed.
+    if (!isActive) throw Object.assign(new ValidationError('Admin accounts cannot be deactivated.'), { statusCode: 403 });
     if (!id || !mongoose.Types.ObjectId.isValid(id)) {
         throw new ValidationError('Invalid sub-admin id');
     }
@@ -6619,6 +6627,8 @@ export async function updateSubAdminStatus(id, isActive, actorId) {
 }
 
 export async function deleteSubAdmin(id, actorId) {
+    // Owner's rule (26 Dec 2026): nobody may delete an admin account, owners included.
+    throw Object.assign(new ValidationError('Admin accounts cannot be deleted.'), { statusCode: 403 });
     if (!id || !mongoose.Types.ObjectId.isValid(id)) {
         throw new ValidationError('Invalid sub-admin id');
     }

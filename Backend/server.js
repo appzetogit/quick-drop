@@ -397,8 +397,12 @@ const startServer = async () => {
         process.on('unhandledRejection', (err) => {
             logger.error(`Unhandled Rejection: ${err?.message || err}`);
             if (config.nodeEnv === 'production') {
-                if (server) server.close(() => process.exit(1));
-                else process.exit(1);
+                if (server) {
+                    server.close(() => process.exit(1));
+                    // close() waits for every open connection, and the apps' sockets
+                    // never end: the process stayed "online" in PM2 answering nothing.
+                    setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS);
+                } else process.exit(1);
             }
         });
 

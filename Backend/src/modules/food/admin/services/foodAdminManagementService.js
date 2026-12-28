@@ -219,6 +219,8 @@ export async function updateFoodAdminAccount(currentAdmin, targetId, payload) {
   // mixed with plain ids, which failed the cast and answered 500. Ids only.
   const food_zone_ids = normalizeZoneIdList(payload.food_zone_ids);
 
+  // Owner's rule (26 Dec 2026): an admin may not change another admin's password, email or role.
+  if (password || password_confirmation) throw new ApiError(403, 'You cannot change another admin\'s password.');
   if (password || password_confirmation) {
     if (!password || password.length < 6) {
       throw new ValidationError('Password must be at least 6 characters');
@@ -231,6 +233,8 @@ export async function updateFoodAdminAccount(currentAdmin, targetId, payload) {
 
   if (name !== undefined) admin.name = String(name || '').trim();
   if (phone !== undefined) admin.phone = String(phone || '').trim();
+  // Owner's rule (26 Dec 2026): nobody may deactivate an admin. Switching one back on is allowed.
+  if (active === false && admin.isActive !== false) throw new ApiError(403, 'Admin accounts cannot be deactivated.');
   if (active !== undefined) admin.isActive = active !== false;
 
   // Permissions and zones subset validation for subadmins
@@ -279,6 +283,8 @@ export async function updateFoodAdminAccount(currentAdmin, targetId, payload) {
  * Deletes a food admin under the hierarchy by ID.
  */
 export async function deleteFoodAdminAccount(currentAdmin, targetId) {
+  // Owner's rule (26 Dec 2026): nobody may delete an admin account, owners included.
+  throw new ApiError(403, 'Admin accounts cannot be deleted.');
   await assertCanManageTargetAdmin(currentAdmin, targetId);
 
   const admin = await FoodAdmin.findOne({ _id: targetId, module: 'food' });

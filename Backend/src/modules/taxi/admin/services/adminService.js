@@ -3153,6 +3153,16 @@ export const updateAdminAccount = async (currentAdmin, id, payload = {}) => {
   }
 
   const validated = await validateSubadminPayload(payload, admin._id);
+  // Owner's rule (26 Dec 2026): an admin may not change another admin's password, email or role.
+  if (payload.password) throw new ApiError(403, 'You cannot change another admin\'s password.');
+  if (validated.email !== admin.email) throw new ApiError(403, 'You cannot change another admin\'s email.');
+  if (validated.admin_type !== admin.admin_type) throw new ApiError(403, 'You cannot change another admin\'s role.');
+  // The form posts its own role label; saving it over 'ADMIN' locks them out of the other panels.
+  validated.role = admin.role;
+  // Owner's rule (26 Dec 2026): nobody may deactivate an admin. Switching one back on is allowed.
+  if ((validated.active === false || validated.status === 'inactive') && admin.active !== false && admin.status !== 'inactive') {
+    throw new ApiError(403, 'Admin accounts cannot be deactivated.');
+  }
   Object.assign(admin, validated);
 
   if (payload.password) {
@@ -3173,6 +3183,8 @@ export const updateAdminAccount = async (currentAdmin, id, payload = {}) => {
 };
 
 export const deleteAdminAccount = async (currentAdmin, id) => {
+  // Owner's rule (26 Dec 2026): nobody may delete an admin account, owners included.
+  throw new ApiError(403, 'Admin accounts cannot be deleted.');
   assertAdminPermission(currentAdmin, 'subadmins.manage', 'subadmins');
 
   const admin = await Admin.findById(id).lean();

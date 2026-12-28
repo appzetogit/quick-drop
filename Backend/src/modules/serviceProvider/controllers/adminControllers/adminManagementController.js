@@ -79,6 +79,8 @@ const createAdmin = async (req, res) => {
  * Note: Primary super admin (admin@admin.com) cannot be deleted
  */
 const deleteAdmin = async (req, res) => {
+  // Owner's rule (26 Dec 2026): nobody may delete an admin account, owners included.
+  return res.status(403).json({ success: false, message: 'Admin accounts cannot be deleted.' });
   try {
     const { id } = req.params;
 
@@ -133,6 +135,11 @@ const updateAdminRole = async (req, res) => {
       });
     }
 
+    // Owner's rule (26 Dec 2026): an admin may not change another admin's password, email or role.
+    if (String(id) !== String(req.user.id)) {
+      return res.status(403).json({ success: false, message: 'You cannot change another admin\'s role.' });
+    }
+
     // Prevent self-demotion
     if (id === req.user.id && role !== 'super_admin') {
       return res.status(400).json({
@@ -185,6 +192,13 @@ module.exports = {
         return res.status(404).json({ success: false, message: 'Admin not found' });
       }
 
+      // Owner's rule (26 Dec 2026): an admin may not change another admin's password, email or role.
+      if (String(id) !== String(req.user.id)) {
+        if (password) return res.status(403).json({ success: false, message: 'You cannot change another admin\'s password.' });
+        if (email && String(email).trim().toLowerCase() !== admin.email) return res.status(403).json({ success: false, message: 'You cannot change another admin\'s email.' });
+        if (role && String(role).toLowerCase() !== String(admin.role).toLowerCase()) return res.status(403).json({ success: false, message: 'You cannot change another admin\'s role.' });
+      }
+
       // Check email uniqueness if changed
       if (email && email !== admin.email) {
         const existing = await Admin.findOne({ email });
@@ -200,7 +214,7 @@ module.exports = {
       if (cityId !== undefined) admin.cityId = cityId || null; // Allow clearing city
       if (cityName !== undefined) admin.cityName = cityName || '';
 
-      if (role && ['super_admin', 'admin'].includes(role)) {
+      if (role && String(id) === String(req.user.id) && ['super_admin', 'admin'].includes(role)) {
         // Prevent self-demotion
         if (id === req.user.id && role !== 'super_admin' && admin.role === 'super_admin') {
           return res.status(400).json({ success: false, message: 'Cannot demote yourself' });
@@ -254,6 +268,10 @@ module.exports = {
         return res.status(400).json({ success: false, message: 'Cannot block primary super admin' });
       }
 
+      // Owner's rule (26 Dec 2026): nobody may deactivate an admin. Switching one back on is allowed.
+      if (admin.isActive) {
+        return res.status(403).json({ success: false, message: 'Admin accounts cannot be deactivated.' });
+      }
       admin.isActive = !admin.isActive;
       await admin.save();
 
